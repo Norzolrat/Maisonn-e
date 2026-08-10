@@ -1,0 +1,115 @@
+# Développement. `docker compose up` ne démarre que `web` : c'est tout ce qu'il faut
+# jusqu'à la phase 3, et le démarrage reste de l'ordre de la seconde.
+#
+# Le backend se lance à part :  docker compose --profile backend up
+
+services:
+  web:
+    # Image de développement minimale — voir Dockerfile.dev : elle n'existe que
+    # pour que les fichiers écrits dans le dossier monté appartiennent à l'hôte.
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    # `npm install` à chaque démarrage : c'est ce qui rend « git clone puis
+    # docker compose up » suffisant, sans Node sur l'hôte. Idempotent et rapide
+    # une fois le volume nommé peuplé.
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      # Volume nommé : empêche le bind mount de l'hôte d'écraser les dépendances
+      # installées dans le conteneur (§3.1).
+      - node_modules:/app/node_modules
+    environment:
+      NODE_ENV: development
+    env_file:
+      - path: .env
+        required: false
+    stdin_open: true
+    tty: true
+
+  # ── Backend (profil `backend`) ─────────────────────────────────────────────
+  # Mis au point en phase 3, quand le proxy IA en a besoin.
+
+  db:
+    profiles: ["backend"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cahier}
+      # Volontairement sans valeur par défaut ET sans `:?` : Compose interpole les
+      # variables de TOUS les services, profils inactifs compris, si bien qu'un `:?`
+      # ici ferait échouer `docker compose up` sur un clone frais sans .env — ce qui
+      # casse le critère de validation de la phase 0. Laissée vide, l'image Postgres
+      # refuse de s'initialiser avec un message explicite, et seulement au moment où
+      # quelqu'un démarre réellement le profil `backend`.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-cahier}
+    volumes:
+      - donnees_db:/var/lib/postgresql/data
+    # Aucun port publié sur l'hôte : le service `api` joint la base par le réseau
+    # Compose (`db:5432`), et exposer Postgres n'apporterait rien qu'une collision
+    # avec un Postgres déjà installé et de la surface offerte pour rien (§2).
+    # Pour inspecter la base ponctuellement :
+    #   docker compose exec db psql -U cahier -d cahier
+    # ou décommenter, en choisissant un port libre :
+    # ports:
+    #   - "127.0.0.1:${PORT_DB:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cahier}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ["backend"]
+    image: denoland/deno:alpine
+    working_dir: /app
+    command: run --allow-net --allow-env --allow-read main.ts
+    volumes:
+      - ./api:/app:ro
+      # Cache des dépendances npm de Deno, hors du dossier monté.
+      - cache_deno:/deno-dir
+    environment:
+      DENO_DIR: /deno-dir
+      # Seul endroit du projet où cette clé existe (§2, §6.4). Elle n'est
+      # injectée ni dans le service `web`, ni dans une étape de build du front.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DATABASE_URL: postgres://${POSTGRES_USER:-cahier}:${POSTGRES_PASSWORD:-}@db:5432/${POSTGRES_DB:-cahier}
+      # Passez à 0 une fois votre phrase secrète créée : plus personne ne pourra
+      # alors revendiquer le compte sur ce serveur.
+      INSCRIPTION_OUVERTE: ${INSCRIPTION_OUVERTE:-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Aucun port publié : le front l'atteint par le réseau Compose, en même
+    # origine (proxy Vite en développement, Caddy en production). Cela garde
+    # `connect-src 'self'` valide dans la CSP et supprime toute question de CORS.
+    expose:
+      - "8787"
+
+  # Transcription, sur votre infrastructure (§6.2, voie 2).
+  # Firefox n'a jamais livré la Web Speech API et la plupart des Android n'ont pas
+  # de modèle local : sans ce service, la dictée ne marcherait que sur une minorité
+  # d'appareils. L'audio y transite et disparaît — aucun fichier n'est conservé.
+  whisper:
+    profiles: ["backend"]
+    image: onerahmet/openai-whisper-asr-webservice:latest
+    environment:
+      ASR_ENGINE: faster_whisper
+      # `small` tient un bon français pour un coût CPU raisonnable. `base` est
+      # plus rapide et nettement moins fiable sur les noms propres ; `medium`
+      # est meilleur mais demande une machine confortable.
+      ASR_MODEL: ${MODELE_WHISPER:-small}
+      ASR_DEVICE: cpu
+    volumes:
+      - cache_whisper:/root/.cache
+    expose:
+      - "9000"
+
+volumes:
+  node_modules:
+  donnees_db:
+  cache_deno:
+  cache_whisper:

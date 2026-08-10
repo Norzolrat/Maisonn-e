@@ -1,0 +1,18 @@
+# Image de développement. Elle n'installe rien : elle existe pour une seule raison,
+# régler la question du propriétaire des fichiers.
+#
+# Docker crée un volume nommé vide en root. Monté sur /app/node_modules, il devient
+# alors inaccessible à un conteneur qui ne tourne pas en root. En revanche, si le
+# chemin existe déjà dans l'image, Docker en reprend le propriétaire — d'où le
+# `mkdir` ci-dessous.
+#
+# Conséquence : tout ce que le conteneur écrit dans le dossier monté
+# (package-lock.json, dist/, les icônes générées) appartient à l'utilisateur de
+# l'hôte, qui peut donc modifier et supprimer ses propres fichiers. `USER node`
+# vaut aussi pour `docker compose exec`, qui tournerait en root sans cela.
+FROM node:22-alpine
+
+RUN mkdir -p /app/node_modules && chown -R node:node /app
+
+WORKDIR /app
+USER node

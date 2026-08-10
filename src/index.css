@@ -1,0 +1,124 @@
+@import 'tailwindcss';
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Direction visuelle — §7 du BRIEF.
+   Aucune de ces valeurs ne doit être réécrite en dur dans un composant.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@theme {
+  /* Palette */
+  --color-papier: #faf8f5;
+  --color-encre: #1c2a38;
+  /* Le §7 donne #6B7688. Mesuré sur le fond papier : 4,33:1, sous le seuil de
+     4,5 exigé pour du texte courant — or c'est la couleur de tout le texte
+     secondaire. Assombri au minimum nécessaire (4,58:1) en gardant exactement la
+     teinte (217°) et la saturation (12%) : l'écart est invisible à l'œil, et le
+     §7 place la lisibilité avant tout le reste. */
+  --color-gris: #687284;
+  --color-alerte: #8b5e34;
+
+  /* Les six couleurs d'enfant — l'intercalaire de classeur. Choisies pour rester
+     nettement distinctes même côte à côte. */
+  --color-enfant-1: #2e6b5e;
+  --color-enfant-2: #7a4a7c;
+  --color-enfant-3: #b5563f;
+  --color-enfant-4: #3b5fa8;
+  --color-enfant-5: #8a7220;
+  --color-enfant-6: #4a6572;
+
+  /* Typographie. Atkinson Hyperlegible partout dans l'interface : dessinée pour la
+     lisibilité en conditions difficiles. Source Serif 4 uniquement pour l'aperçu du
+     rapport, qui doit ressembler à un document et non à un écran. */
+  --font-interface: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --font-document: 'Source Serif 4 Variable', ui-serif, Georgia, serif;
+
+  /* Cibles tactiles : l'app se consulte debout, d'une main. */
+  --spacing-cible: 3rem; /* 48 px — minimum absolu */
+  --spacing-cible-principale: 3.5rem; /* 56 px — Écrire, Dicter, Générer un rapport */
+}
+
+:root {
+  /* Transitions : 150 ms sur les changements d'écran, rien d'autre. */
+  --duree-transition: 150ms;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Évite le zoom involontaire sur double-tap en gardant les cibles larges. */
+    touch-action: manipulation;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-papier);
+    color: var(--color-encre);
+    font-family: var(--font-interface);
+    font-size: 1.0625rem; /* 17 px — lisible sans lunettes à bout de bras */
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Focus clavier toujours visible — repris et durci lors de la passe
+     d'accessibilité de la phase 5. */
+  :focus-visible {
+    outline: 3px solid var(--color-encre);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /* Toute cible interactive respecte le plancher de 48 px. */
+  button,
+  [role='button'],
+  a[href],
+  input,
+  select,
+  textarea {
+    min-height: var(--spacing-cible);
+    font: inherit;
+  }
+}
+
+/* Export PDF (§5.4) : l'impression du navigateur plutôt qu'une bibliothèque.
+   Elle rend le Source Serif 4 comme à l'écran et fonctionne sur téléphone. */
+@media print {
+  body {
+    background: #fff;
+  }
+  .sans-impression {
+    display: none !important;
+  }
+  .zone-impression {
+    position: static;
+    max-width: none;
+    padding: 0;
+    background: #fff;
+  }
+  main {
+    max-width: none;
+    padding: 0;
+  }
+  /* Ne pas couper une rubrique juste après son titre. */
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+  p,
+  li {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

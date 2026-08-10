@@ -1,0 +1,144 @@
+# Conventions de code — Cahier
+
+Ce document couvre le **code**. Le produit est décrit dans `BRIEF.md`. Les deux ne se
+mélangent pas : une question « qu'est-ce que l'app doit faire ? » se répond dans `BRIEF.md`,
+une question « comment on l'écrit ? » se répond ici.
+
+---
+
+## Règle numéro un : tout passe par le conteneur
+
+Rien ne s'installe sur la machine hôte à part Docker. Aucune commande du projet ne doit
+supposer Node ou npm présents localement.
+
+```bash
+docker compose exec web npm run test        # ✅
+npm run test                                # ❌ jamais
+```
+
+Vaut pour `npm install`, `npm run build`, `npx`, tout. Si le conteneur n'est pas lancé :
+`docker compose up -d` d'abord, ou `docker compose run --rm web npm install <paquet>` pour
+une commande ponctuelle.
+
+Le backend (`db`, `api`) est derrière un profil et ne démarre pas par défaut :
+
+```bash
+docker compose --profile backend up
+```
+
+---
+
+## Langue
+
+Le code est en français : noms de types, de variables, de fonctions, de fichiers, et
+commentaires. C'est déjà le cas du modèle de données au §4 du brief (`Enfant`, `Note`,
+`categorie`, `typeAccueil`), et mélanger les deux langues dans le même fichier coûte plus
+cher que la traduction.
+
+Exceptions : les mots-clés du langage, les API du navigateur et les noms de paquets.
+
+---
+
+## Vocabulaire de l'interface
+
+Imposé par le §7 du brief, à tenir dans le code **et** dans les chaînes affichées :
+
+| On dit | On ne dit pas |
+|---|---|
+| note | entrée, enregistrement, item, log |
+| journal | historique, feed, timeline |
+| fiche | profil, détail, record |
+| rapport | document, export, synthèse |
+| dicter / écrire | saisir, ajouter, créer |
+
+Un composant qui affiche des notes s'appelle `Journal`, pas `NoteList`.
+
+---
+
+## Structure
+
+```
+src/
+  db/          Dexie : types (§4), schéma, seed
+  lib/         fonctions pures, sans React (dates, couleurs, crypto, pseudonymiseur)
+  ui/          composants réutilisables et sans logique métier
+  ecrans/      un dossier par écran du §5
+  etat/        React Context et hooks
+```
+
+Une fonction pure va dans `lib/` et se teste sans monter de composant. Le pseudonymiseur
+(§6.3) et la crypto (§6.1) sont les deux modules où cette règle n'admet pas d'exception :
+ils sont testés unitairement, isolément.
+
+---
+
+## État
+
+React Context + hooks. Pas de Redux, pas de Zustand, pas de TanStack Query. Le volume est
+de six enfants et quelques milliers de notes : Dexie avec `useLiveQuery` couvre le besoin,
+et une bibliothèque d'état supplémentaire n'ajouterait que de l'indirection.
+
+---
+
+## TypeScript
+
+- `strict: true`, et on ne le désactive pas fichier par fichier.
+- Pas de `any`. Si un type est vraiment inconnu, c'est `unknown` avec un rétrécissement explicite.
+- Pas de `!` non-null sauf quand l'invariant est prouvé juste au-dessus, avec un commentaire.
+- Les types du §4 du brief sont la référence : ils vivent dans `src/db/types.ts` et ne sont
+  pas redéfinis ailleurs.
+
+---
+
+## Style visuel
+
+Les couleurs, tailles de cible, durées de transition du §7 sont des variables CSS déclarées
+dans `src/index.css`. On ne réécrit jamais un `#FAF8F5` en dur dans un composant : c'est
+`var(--papier)`.
+
+Cibles tactiles : 48 px minimum, 56 px pour Écrire / Dicter / Générer un rapport.
+Transitions : 150 ms sur les changements d'écran, rien d'autre, et `prefers-reduced-motion`
+respecté.
+
+---
+
+## Sécurité — les règles qui ne se négocient pas
+
+Elles viennent du §2 du brief et une revue les vérifie à chaque fin de phase.
+
+- **Aucune clé d'API dans le bundle client**, y compris temporairement pour tester. Tout ce
+  qui est préfixé `VITE_` finit dans le JavaScript public : n'y mettre que du public.
+- **Aucune ressource chargée depuis un CDN** : polices, scripts, styles, images. Les polices
+  sont vendues dans le bundle via les paquets `@fontsource`.
+- **Aucune télémétrie, aucun analytics.**
+- **Rien ne part vers l'IA sans passer par le pseudonymiseur** (§6.3), et sans l'écran
+  d'aperçu qui montre la charge utile réelle.
+- **Le service `api` ne journalise aucun corps de requête.**
+- Le nom de famille complet n'est jamais stocké — seulement l'initiale.
+
+---
+
+## Tests
+
+Vitest. On ne cherche pas la couverture pour la couverture. Ce qui est testé sans
+discussion :
+
+- le pseudonymiseur, y compris un test qui **échoue si un prénom d'enfant apparaît dans le
+  corps de requête sortant** (§6.3) ;
+- la crypto : un aller-retour chiffrement/déchiffrement, et la dérivation de clé ;
+- la résolution de conflit de synchronisation, pierres tombales comprises ;
+- les fonctions de date (calcul d'âge, bornes de période).
+
+```bash
+docker compose exec web npm run test
+```
+
+---
+
+## Git
+
+- Branche `main`.
+- Messages de commit en français, à l'impératif : « ajoute le schéma Dexie », pas « ajout du
+  schéma » ni « added schema ».
+- On ne commite ni ne pousse sans demande explicite.
+- `.env` n'est jamais versionné. Vérifier avec `git check-ignore .env` avant tout doute.

@@ -1,0 +1,45 @@
+{
+	admin off
+}
+
+# En local, l'image écoute sur :80. En production, renseigner ADRESSE_SITE avec le
+# domaine (ex. cahier.exemple.fr) suffit à déclencher le HTTPS automatique de Caddy —
+# sans quoi ni la dictée ni l'installation PWA ne fonctionneront sur le téléphone (§8, phase 5).
+{$ADRESSE_SITE::80} {
+	encode gzip zstd
+
+	header {
+		# Le §2 interdit toute ressource tierce. Cette politique le fait respecter par le
+		# navigateur, et pas seulement par discipline : un CDN ajouté par inadvertance
+		# sera bloqué au lieu de passer inaperçu.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "geolocation=(), camera=(), payment=(), interest-cohort=()"
+		-Server
+	}
+
+	# La micro-API est servie en même origine : le front n'a aucune URL externe à
+	# connaître, `connect-src 'self'` reste valide et il n'y a pas de CORS.
+	handle /api/* {
+		reverse_proxy {$API_AMONT:api:8787}
+	}
+
+	handle {
+		root * /srv
+
+		# Point d'entrée et service worker : jamais en cache, sinon une mise à jour
+		# de l'application ne parvient jamais au téléphone.
+		@volatil path /index.html / /sw.js /registerSW.js /manifest.webmanifest
+		header @volatil Cache-Control "no-cache"
+
+		# Assets versionnés par Vite (empreinte dans le nom) : immuables.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		# Routage SPA : toute route inconnue rend index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}

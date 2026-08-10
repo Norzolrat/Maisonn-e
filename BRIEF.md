@@ -1,0 +1,350 @@
+# Brief projet — « Cahier », application de suivi pour assistante familiale
+
+> Ce document décrit le **produit**. Les conventions de code sont dans `CLAUDE.md`.
+> Les deux ne se mélangent pas.
+>
+> Quatre points ont été arbitrés après la rédaction initiale et sont intégrés au corps
+> du document. Ils sont récapitulés dans le « Journal des décisions » en fin de fichier.
+
+---
+
+## 1. Contexte
+
+L'utilisatrice est **assistante familiale** : elle accueille à son domicile jusqu'à six enfants confiés par l'Aide Sociale à l'Enfance. Son employeur lui demande des écrits professionnels réguliers (rapports de situation, notes d'incident, contributions au Projet Pour l'Enfant). Elle n'a pas le temps de les rédiger : elle observe toute la journée, mais s'assoit rarement.
+
+**Le problème n'est pas la saisie, c'est la page blanche en fin de trimestre.**
+
+L'application doit donc :
+1. rendre la capture d'une observation quasi instantanée, à la voix, debout, une main occupée ;
+2. transformer un mois de notes éparses en un brouillon de rapport structuré qu'elle relit et corrige.
+
+Le rapport final reste **son** écrit professionnel. L'application produit un brouillon, jamais un document à signer tel quel. Ce principe doit transparaître dans l'interface (le mot « brouillon » apparaît sur le document généré).
+
+**Utilisateur unique.** Pas de multi-comptes, pas de rôles, pas d'invitations. Ne pas construire d'infrastructure d'équipe.
+
+---
+
+## 2. Contraintes non négociables
+
+Ces données concernent des **mineurs placés** : santé, situation familiale, comportement. C'est la catégorie la plus sensible du RGPD. Les règles suivantes ne sont pas des préférences, elles conditionnent l'architecture.
+
+| Règle | Implication technique |
+|---|---|
+| Les données ne transitent jamais en clair vers un serveur | Chiffrement côté client (AES-GCM, Web Crypto) avant tout envoi réseau |
+| Le serveur ne doit jamais pouvoir lire les données | Clé dérivée d'une phrase secrète locale (PBKDF2), jamais transmise |
+| L'IA ne reçoit jamais d'identité | Couche de pseudonymisation obligatoire avant chaque appel (§6.3) |
+| Pas de clé d'API dans le bundle client | Tous les appels IA passent par le service serveur |
+| Auto-hébergement, en Union Européenne | Base et service serveur tournent sur une machine contrôlée par l'utilisatrice. Aucun service tiers managé. |
+| L'app fonctionne sans réseau | Local-first : IndexedDB est la source de vérité, le serveur n'est qu'un miroir de synchronisation |
+
+Aucune télémétrie, aucun analytics, aucune police ou script chargé depuis un CDN tiers (polices auto-hébergées).
+
+### 2.1 La seule sortie de données assumée
+
+La génération de rapport appelle l'API Anthropic, qui est par définition hors du périmètre auto-hébergé. C'est **l'unique flux sortant** de l'application, et il est encadré :
+
+- il ne transporte que du texte **pseudonymisé** (§6.3), jamais un identifiant ;
+- il ne part que sur action explicite de l'utilisatrice, après un écran d'aperçu montrant exactement ce qui sera envoyé ;
+- le service serveur qui le relaie ne journalise aucun corps de requête et ne persiste rien ;
+- ce fonctionnement est écrit en clair dans les réglages de l'application.
+
+Tout le reste — notes, fiches, rapports, sauvegardes — ne quitte jamais l'infrastructure de l'utilisatrice, et n'en sort que chiffré.
+
+---
+
+## 3. Stack
+
+- **Vite + React + TypeScript**
+- **Tailwind CSS v4**
+- **Dexie.js** (IndexedDB) — source de vérité locale
+- **Postgres** — miroir de synchronisation, ne stocke que des blobs chiffrés
+- **Micro-API** (Deno + Hono) — trois routes : authentification, synchronisation, proxy IA
+- **Web Crypto API** — chiffrement client
+- **Web Speech API** — dictée navigateur, avec repli (§6.2)
+- **docx** (npm) — export Word
+- **PWA installable** (vite-plugin-pwa), utilisable sur téléphone et sur ordinateur
+- **Docker + Docker Compose** — environnement de développement et image de production (§3.1)
+
+Pas de framework d'état lourd. React Context + hooks suffisent pour ce volume.
+
+**Pourquoi pas Supabase.** En auto-hébergement, Supabase perd son intérêt principal (l'infra gérée), et comme le serveur ne voit que des blobs opaques, l'essentiel de ce qu'il apporte est inutilisable : les politiques RLS n'ont aucune colonne métier sur laquelle statuer, l'API REST générée n'a aucun champ à exposer, le temps réel et le storage ne servent pas. Restait ~10 conteneurs à maintenir pour une seule utilisatrice. Deux conteneurs et environ trois cents lignes d'API font le même travail, avec une surface de mise à jour bien plus petite.
+
+### 3.1 Conteneurisation
+
+**Rien ne s'installe sur la machine hôte à part Docker.** Aucune commande du projet ne doit supposer Node ou npm installés localement. Un dépôt fraîchement cloné doit démarrer avec `docker compose up`, sans autre prérequis.
+
+**`docker-compose.yml` — développement**
+
+| Service | Profil | Rôle |
+|---|---|---|
+| `web` | (défaut) | Node 22 alpine (`Dockerfile.dev`), serveur Vite en mode dev, port 5173, volume monté sur le code avec `node_modules` en volume nommé pour ne pas écraser l'installation du conteneur. Le conteneur tourne sous un utilisateur non root, sans quoi tout ce qu'il écrit dans le dossier monté appartiendrait à root. |
+| `db` | `backend` | Postgres 16, volume nommé pour les données |
+| `api` | `backend` | Deno, la micro-API. Seul détenteur de la clé Anthropic. |
+
+`docker compose up` ne démarre que `web` : c'est tout ce qu'il faut jusqu'à la phase 3, et le
+démarrage reste de l'ordre de la seconde. Le backend se lance avec
+`docker compose --profile backend up`.
+
+Le rechargement à chaud doit fonctionner à travers le volume monté. Sur certains systèmes de fichiers cela impose `usePolling` dans la configuration Vite — le vérifier plutôt que le supposer.
+
+**`Dockerfile` — production**
+
+Build multi-étapes : étape Node pour compiler, puis image finale **Caddy** servant les fichiers statiques. Caddy plutôt que nginx pour le HTTPS automatique et une configuration de dix lignes. L'image finale ne contient ni Node, ni sources, ni `node_modules`.
+
+**Variables d'environnement** — un `.env.example` versionné, un `.env` jamais versionné. Seules les variables `VITE_*` sont injectées au build du front, et elles sont publiques par construction. La clé d'API Anthropic n'apparaît que dans l'environnement du service `api`, jamais dans le service `web`, jamais dans une étape de build du front. Le `.dockerignore` exclut `.env`, `.git` et `node_modules`.
+
+**Piège à anticiper** — la Web Speech API exige un contexte sécurisé. `localhost` est considéré comme sûr, mais pas une IP de réseau local : tester la dictée sur un téléphone contre le conteneur de développement demandera un service `caddy-dev` en `tls internal` devant Vite. À régler au moment de la phase 2, pas avant.
+
+---
+
+## 4. Modèle de données
+
+```ts
+type TypeAccueil =
+  | 'permanent'
+  | 'sequentiel'      // week-ends, vacances
+  | 'urgence'
+  | 'relais'
+  | 'pad';            // placement à domicile
+
+type Enfant = {
+  id: string;
+  prenom: string;
+  initialeNom: string;          // on ne stocke pas le nom complet
+  dateNaissance: string;        // ISO
+  dateArrivee: string;
+  typeAccueil: TypeAccueil;
+  actif: boolean;               // un enfant parti reste consultable
+  couleur: string;              // identifiant visuel, voir §7
+
+  // Cadre administratif
+  servicePlaceur?: string;
+  referentAse?: string;
+  contactReferent?: string;
+  echeanceMesure?: string;      // date de fin de mesure ou d'audience
+
+  // Scolarité
+  etablissement?: string;
+  classe?: string;
+  suiviScolaire?: string;       // PPS, AESH, PPRE...
+
+  // Santé
+  medecin?: string;
+  allergies?: string;
+  traitements?: string;
+  suivisSante?: string;         // CMP, orthophonie, psychomotricité...
+
+  // Liens familiaux
+  rythmeVisites?: string;
+  modalitesVisites?: string;    // médiatisées, libres, en lieu neutre...
+  observationsRetours?: string;
+
+  // Quotidien
+  sommeil?: string;
+  alimentation?: string;
+  interets?: string;
+  pointsVigilance?: string;
+};
+
+type CategorieNote =
+  | 'observation'
+  | 'sante'
+  | 'scolarite'
+  | 'famille'        // visites, appels, retours
+  | 'incident'
+  | 'activite';
+
+type Note = {
+  id: string;
+  enfantId: string;
+  date: string;               // ISO, date de l'observation (≠ date de saisie)
+  creeLe: string;
+  categorie: CategorieNote;
+  contenu: string;
+  source: 'clavier' | 'dictee';
+  brouillon: boolean;         // dictée non relue
+};
+
+type Rapport = {
+  id: string;
+  enfantId: string;
+  debut: string;
+  fin: string;
+  categories: CategorieNote[];
+  notesIds: string[];
+  contenu: string;            // markdown éditable
+  genereLe: string;
+};
+```
+
+La catégorie de note est l'élément central : c'est elle qui permet au rapport de s'organiser sans intervention. Elle doit donc être **choisie en un geste, avec une valeur par défaut** (`observation`) — jamais un formulaire obligatoire.
+
+---
+
+## 5. Écrans
+
+### 5.1 Tableau de bord
+Grille des enfants accueillis. Chaque carte : prénom, âge, badge du type d'accueil, date de la dernière note, nombre de notes cette semaine. Une carte sans note depuis plus de sept jours se signale discrètement (ce n'est pas une alerte culpabilisante, c'est un repère).
+
+En bas de l'écran, un **bouton de capture rapide** persistant : appui long ou simple → choix de l'enfant → dictée immédiate. C'est le chemin le plus utilisé de toute l'application, il doit tenir en deux gestes.
+
+### 5.2 Fiche enfant
+Deux onglets : **Journal** et **Fiche**.
+
+**Journal** — les notes groupées par jour, du plus récent au plus ancien. Filtres par catégorie. Chargement progressif. Un jour vide n'affiche rien plutôt qu'un vide décoratif.
+
+**Fiche** — les blocs du §4, en édition directe (pas de mode « modifier » séparé). Chaque bloc se replie. Champs tous facultatifs sauf identité et type d'accueil.
+
+Trois actions accessibles depuis les deux onglets : **Écrire**, **Dicter**, **Générer un rapport**.
+
+### 5.3 Saisie d'une note
+Un seul écran pour clavier et dictée, différence uniquement dans l'état initial.
+- Date pré-remplie à aujourd'hui, modifiable en un geste (« hier » proposé directement).
+- Catégorie en pastilles horizontales, `observation` présélectionnée.
+- Zone de texte plein écran.
+- Enregistrement automatique en brouillon local à chaque frappe : rien ne doit pouvoir se perdre si elle est interrompue.
+
+### 5.4 Génération du rapport
+1. **Période** — raccourcis (mois écoulé, trimestre, depuis le dernier rapport) plus sélection libre. Ne pas imposer une sélection jour par jour.
+2. **Filtres** — catégories à inclure, et liste des notes concernées avec possibilité d'en décocher.
+3. **Aperçu de l'envoi** — ce qui part réellement vers l'IA, après pseudonymisation (§6.3). L'utilisatrice peut ajouter des termes à masquer avant de confirmer.
+4. **Génération** — appel IA, indicateur de progression honnête.
+5. **Relecture** — éditeur markdown côté à côte avec les notes sources, pour vérifier chaque affirmation.
+6. **Export** — `.docx` (principal) et `.pdf`. Nom de fichier : `Rapport_Prenom_2026-06.docx`.
+
+### 5.5 Réglages
+Phrase secrète, état de la synchronisation, sauvegarde chiffrée exportable en fichier, suppression d'un enfant et de ses données, restauration. Et une note en clair expliquant ce qui sort de l'appareil et quand (§2.1).
+
+---
+
+## 6. Fonctionnalités clés
+
+### 6.1 Synchronisation chiffrée
+
+Le volume est minuscule (six enfants, quelques milliers de notes). Inutile d'optimiser.
+
+- Chaque `Enfant` et `Note` est sérialisé, chiffré en AES-GCM côté client, puis stocké en base sous la forme `{ id, updated_at, deleted_at, ciphertext, iv }`.
+- Le serveur ne voit jamais un champ métier. Aucune requête serveur sur le contenu.
+- Synchronisation : à l'ouverture, puis toutes les 60 secondes si en ligne. Résolution de conflit au dernier écrit gagnant, avec `updated_at`.
+- **Les suppressions sont des pierres tombales.** Un enregistrement supprimé garde sa ligne avec `deleted_at` renseigné et un `ciphertext` vide. Sans cela, un enfant supprimé sur l'appareil réapparaît à la synchronisation suivante.
+- La clé est dérivée de la phrase secrète par PBKDF2 (≥ 300 000 itérations), conservée en mémoire pour la session et dans IndexedDB uniquement si l'utilisatrice coche « rester connectée sur cet appareil ». La dérivation s'exécute dans un Web Worker : à 300 000 itérations elle bloque le thread principal près d'une seconde sur mobile.
+- **Une seule phrase secrète, deux clés dérivées.** Le serveur a besoin d'un secret pour authentifier, mais la phrase ne doit jamais partir. On dérive `master = PBKDF2(phrase, sel, 300k)`, puis `clé_chiffrement = HKDF(master, "enc")` et `mot_de_passe_auth = HKDF(master, "auth")`. Le serveur ne reçoit que le second, dont on ne peut pas remonter au premier.
+- **Prévoir explicitement le cas de la phrase secrète oubliée** : les données sont irrécupérables. L'interface doit le dire clairement au moment où la phrase est créée, et proposer l'export d'une sauvegarde.
+
+### 6.2 Dictée
+
+Trois voies, par ordre de préférence, décidées à l'exécution :
+
+1. **Reconnaissance locale** — si `SpeechRecognition.available({ langs: ['fr-FR'], processLocally: true })` répond favorablement (Chrome 139+), on l'utilise. Ni l'audio ni la transcription ne quittent l'appareil.
+2. **Transcription par le serveur de l'utilisatrice** — sinon, le navigateur enregistre (MediaRecorder) et envoie l'audio à un service Whisper de la même infrastructure. C'est **la seule voie qui fonctionne dans Firefox**, qui n'a jamais livré la Web Speech API, et sur la plupart des Android. L'audio y transite et disparaît ; il n'est écrit sur aucun disque.
+3. **Micro du clavier** — quand le navigateur ne sait rien faire d'autre : ouvrir directement la zone de texte avec le focus, et afficher une consigne d'une ligne. La dictée native iOS est excellente en français et s'exécute sur l'appareil — c'est un repli parfaitement acceptable, pas une dégradation.
+
+**La reconnaissance en ligne d'un éditeur de navigateur n'est jamais utilisée.** Il n'existe aucun chemin de repli vers elle : un test échoue si on en introduit un.
+
+Aucun fichier audio n'est conservé, ni sur l'appareil ni sur le serveur. L'audio ne fait que traverser, le temps d'être transcrit.
+
+Une note dictée est marquée `brouillon: true` jusqu'à relecture, et signalée comme telle dans le journal.
+
+### 6.3 Pseudonymisation — module critique
+
+Fichier dédié, testé unitairement, appelé sans exception avant tout appel réseau vers l'IA.
+
+```ts
+type Pseudonymiseur = {
+  masquer(texte: string, enfant: Enfant): { texte: string; table: Map<string, string> };
+  demasquer(texte: string, table: Map<string, string>): string;
+};
+```
+
+Remplacements, avant envoi :
+- prénom et initiale de l'enfant → `[ENFANT]`
+- nom du référent ASE, du service placeur, de l'établissement scolaire, du médecin → `[REFERENT]`, `[SERVICE]`, `[ETABLISSEMENT]`, `[MEDECIN]`
+- termes libres ajoutés par l'utilisatrice pour cet enfant → `[AUTRE]`
+- toute occurrence de ces valeurs dans le corps des notes, casse et accents insensibles
+
+Le remplacement inverse s'applique **localement** sur la réponse reçue. Écrire un test qui échoue si un prénom d'enfant apparaît dans le corps de requête sortant.
+
+**Limite à assumer et à afficher.** Le module ne masque que les valeurs qu'il connaît. Un prénom de frère, un nom de voisin ou un lieu-dit écrits en texte libre dans une note passeront. D'où deux garde-fous : la liste de termes libres par enfant, et l'écran d'aperçu du §5.4 qui montre la charge utile réelle avant l'envoi.
+
+### 6.4 Génération du rapport
+
+Appel via la route `/api/rapport` de la micro-API, seule détentrice de la clé. Modèle : `claude-sonnet-5`.
+
+Le prompt système doit imposer :
+- une structure fixe : **Santé — Scolarité — Développement et comportement — Socialisation — Relations familiales — Autonomie — Synthèse et perspectives** ;
+- une rubrique omise si aucune note ne l'alimente, jamais remplie de généralités ;
+- un registre professionnel, factuel, **descriptif et non interprétatif** : ce qui a été observé, daté, à distinguer explicitement de ce qui est supposé ;
+- aucune information absente des notes fournies — l'invention d'un fait est l'échec le plus grave possible pour ce produit ;
+- des dates rattachées aux faits marquants.
+
+Envoyer les notes groupées par catégorie et triées par date, avec la période couverte et le type d'accueil.
+
+---
+
+## 7. Direction visuelle
+
+L'application se consulte dans une cuisine, entre deux gestes, souvent d'une main. **Lisibilité et taille des cibles priment sur tout le reste.**
+
+**Métaphore directrice : l'intercalaire de classeur.** Chaque enfant possède une couleur qui l'accompagne partout — languette sur sa carte, bande latérale sur ses notes, filet en tête de sa fiche. C'est le seul repère nécessaire pour savoir où l'on se trouve : ni titre à lire, ni icône à décoder. C'est l'élément signature, tout le reste doit rester sobre.
+
+- **Palette** — fond papier `#FAF8F5`, encre `#1C2A38`, gris de service `#687284`, alerte discrète `#8B5E34`. (Le gris était `#6B7688` ; mesuré à 4,33:1 sur le papier, sous le seuil de 4,5 exigé pour du texte courant, il a été assombri au minimum nécessaire à teinte et saturation identiques.) Six couleurs d'enfant nettement distinctes même côte à côte : `#2E6B5E`, `#7A4A7C`, `#B5563F`, `#3B5FA8`, `#8A7220`, `#4A6572`.
+- **Typographie** — **Atkinson Hyperlegible** pour l'interface : dessinée pour la lisibilité en conditions difficiles, exactement le cas d'usage. **Source Serif 4** uniquement pour l'aperçu du rapport, qui doit ressembler à un document, pas à un écran. Polices auto-hébergées.
+- **Cibles tactiles** — 48 px minimum, 56 px pour les trois actions principales.
+- **Mouvement** — transitions de 150 ms sur les changements d'écran, rien d'autre. `prefers-reduced-motion` respecté.
+- **Écrans vides** — une phrase et un bouton. « Aucune note pour Lucas cette semaine. » + « Dicter une note ».
+- **Erreurs** — dire ce qui s'est passé et quoi faire. « Synchronisation impossible, vos notes sont enregistrées sur cet appareil. Nouvelle tentative dans une minute. »
+
+Vocabulaire de l'interface, à tenir partout : *note*, *journal*, *fiche*, *rapport*, *dicter*, *écrire*. Jamais *entrée*, *enregistrement*, *item*, *log*.
+
+---
+
+## 8. Plan d'exécution
+
+Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la précédente ne tourne.
+
+**Phase 0** — `docker-compose.yml`, `Dockerfile`, `Caddyfile`, `.dockerignore`, `.env.example`. Projet Vite + React + TS + Tailwind, PWA, polices auto-hébergées, schéma Dexie, jeu de données de démonstration (trois enfants fictifs, une trentaine de notes). **Critère de validation : un `git clone` suivi de `docker compose up` donne l'application dans le navigateur, avec rechargement à chaud vérifié.**
+
+**Phase 1** — Tableau de bord, fiche enfant, création et édition d'enfant. Tout en local. Pas de sync, pas d'IA.
+
+**Phase 2** — Notes : création clavier, journal, filtres, édition, suppression. Puis dictée avec ses trois voies et l'écran de consentement.
+
+**Phase 3** — Pseudonymiseur avec ses tests, micro-API (`db` + `api`), proxy IA, aperçu de l'envoi, génération de rapport, éditeur de relecture, export `.docx` et `.pdf`.
+
+**Phase 4** — Chiffrement client, synchronisation, phrase secrète, sauvegarde exportable.
+
+**Phase 5** — Fonctionnement hors ligne complet, installation PWA, passe d'accessibilité (focus clavier visible, contrastes, lecteur d'écran), test réel sur iPhone et sur Android. Image de production construite et déployée sur le serveur de l'utilisatrice, HTTPS actif — sans quoi ni la dictée ni l'installation PWA ne fonctionneront sur son téléphone.
+
+---
+
+## 9. À ne pas faire
+
+- Pas de multi-utilisateurs, de rôles, d'invitations, de partage.
+- Pas de service tiers managé pour les données. Tout est auto-hébergé.
+- Pas de notifications push ni de rappels : elle en reçoit assez.
+- Pas de tableau de bord statistique. Compter les incidents d'un enfant placé n'aide personne.
+- Pas de score, de série, de badge, d'encouragement automatique.
+- Pas de stockage du nom de famille complet.
+- Pas d'enregistrement audio conservé.
+- Pas de clé d'API côté client, y compris « temporairement pour tester ».
+- Pas de commande du projet qui suppose Node ou npm installés sur la machine hôte.
+- Pas de secret dans une image, un `ARG` de build ou un fichier versionné.
+- Pas de rapport présenté comme définitif : le mot « brouillon » figure sur le document généré.
+- Pas d'envoi vers l'IA sans passage par le pseudonymiseur, et sans écran d'aperçu.
+
+---
+
+## Journal des décisions
+
+Écarts assumés par rapport à la première rédaction du brief.
+
+| Point | Rédaction initiale | Décision retenue | Motif |
+|---|---|---|---|
+| Backend | Supabase managé, Francfort | Postgres + micro-API auto-hébergés | Le serveur ne voit que des blobs chiffrés : RLS, PostgREST, realtime et storage n'ont rien à opérer. Deux conteneurs au lieu de dix. |
+| Dictée | Web Speech si disponible | Local d'abord, cloud avec consentement explicite, micro du clavier en repli | La Web Speech API transmet l'audio aux serveurs du navigateur par défaut, ce qui contredit le §2. Le mode local (Chrome 139+) lève le conflit quand il est disponible. |
+| Backend en phase 0 | Service compose dès la phase 0 | Profil compose, mis au point en phase 3 | Le critère de validation de la phase 0 ne porte que sur l'application dans le navigateur. |
+| Modèle IA | `claude-sonnet-4-6` | `claude-sonnet-5` | Sonnet actuel, même palier tarifaire, suivi d'instructions plus littéral — ce qui sert directement la règle « aucune information absente des notes ». |
+| Voie 2 de la dictée | Reconnaissance en ligne du navigateur, avec consentement | Transcription par un service Whisper auto-hébergé | Firefox n'a jamais livré la Web Speech API et la plupart des Android n'ont pas de modèle local : la voie 1 seule ne couvrait qu'une minorité d'appareils. L'audio sort de l'appareil mais reste dans l'infrastructure de l'utilisatrice, au lieu de partir chez l'éditeur du navigateur. |
+| Phrase secrète | Implicite | Facultative, et ne commande que la synchronisation | Sans elle, l'application reste entièrement locale — ce qu'elle doit savoir faire de toute façon (§2). L'imposer aurait fait payer une phrase secrète à qui ne synchronise pas. |
+| Gris de service | `#6B7688` | `#687284` | 4,33:1 sur le papier, sous le seuil de lisibilité, alors que le §7 place la lisibilité avant tout le reste. |
+
+**Avant la mise en service réelle**, vérifier auprès de l'employeur de l'utilisatrice (département ou association) ce que sa politique autorise en matière d'outil personnel de traitement de données d'enfants confiés. Certains services imposent leur propre logiciel, et cette réponse peut changer l'usage prévu.

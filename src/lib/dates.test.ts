@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import { age, formulerAnciennete, ilYAJours, joursDepuis, jourISO } from './dates'
+
+describe('jourISO', () => {
+  it("rend la date locale au format AAAA-MM-JJ, sans décalage d'un jour", () => {
+    // Construite en heure locale : un passage par toISOString() décalerait la date
+    // d'un jour pour toute personne située à l'ouest de Greenwich.
+    expect(jourISO(new Date(2026, 7, 10, 23, 30))).toBe('2026-08-10')
+    expect(jourISO(new Date(2026, 0, 1, 0, 15))).toBe('2026-01-01')
+  })
+})
+
+describe('age', () => {
+  const aujourdhui = new Date(2026, 7, 10) // 10 août 2026
+
+  it("compte les années révolues, pas les années entamées", () => {
+    expect(age('2017-03-14', aujourdhui)).toBe(9)
+  })
+
+  it("n'ajoute l'année qu'à partir du jour de l'anniversaire", () => {
+    expect(age('2016-08-11', aujourdhui)).toBe(9) // la veille
+    expect(age('2016-08-10', aujourdhui)).toBe(10) // le jour même
+    expect(age('2016-08-09', aujourdhui)).toBe(10) // le lendemain
+  })
+
+  it('reste juste sur les années bissextiles', () => {
+    // Une division par 365,25 se trompe ici. C'est le genre de détail qui
+    // décrédibilise un rapport professionnel.
+    expect(age('2020-02-29', new Date(2026, 1, 28))).toBe(5)
+    expect(age('2020-02-29', new Date(2026, 2, 1))).toBe(6)
+  })
+})
+
+describe('ilYAJours / joursDepuis', () => {
+  const aujourdhui = new Date(2026, 7, 10)
+
+  it('font l’aller-retour sans dérive', () => {
+    for (const n of [0, 1, 7, 30, 365]) {
+      expect(joursDepuis(ilYAJours(n, aujourdhui), aujourdhui)).toBe(n)
+    }
+  })
+
+  it('accepte un décalage négatif pour une échéance à venir', () => {
+    expect(joursDepuis(ilYAJours(-30, aujourdhui), aujourdhui)).toBe(-30)
+  })
+})
+
+describe('formulerAnciennete', () => {
+  const aujourdhui = new Date(2026, 7, 10)
+  const ilYA = (n: number) => formulerAnciennete(ilYAJours(n, aujourdhui), aujourdhui)
+
+  it('emploie les mots que dirait une personne', () => {
+    expect(ilYA(0)).toBe("aujourd'hui")
+    expect(ilYA(1)).toBe('hier')
+    expect(ilYA(3)).toBe('il y a 3 jours')
+    expect(ilYA(9)).toBe('la semaine dernière')
+    expect(ilYA(21)).toBe('il y a 3 semaines')
+  })
+})
