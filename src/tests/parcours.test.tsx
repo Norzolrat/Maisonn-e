@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App } from '../App'
 import { bd } from '../db/schema'
 import { amorcerDemonstration } from '../db/seed'
-import { jourISO } from '../lib/dates'
+import { formaterJour, jourISO } from '../lib/dates'
+import { decalerMois, formaterMois, moisDe } from '../lib/calendrier'
 
 /**
  * Les parcours que l'utilisatrice fera cent fois. On les traverse vraiment —
@@ -589,5 +590,103 @@ describe('thème sombre', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Système' }))
 
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+  })
+})
+
+describe('journal en calendrier', () => {
+  afterEach(() => localStorage.clear())
+
+  async function ouvrirLeCalendrier() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Calendrier' }))
+    await screen.findByRole('table')
+  }
+
+  const jourDuJour = () => new RegExp(formaterJour(jourISO()))
+
+  it('affiche le mois courant, lundi en tête', async () => {
+    await ouvrirLeCalendrier()
+
+    expect(screen.getByRole('heading', { name: formaterMois(moisDe(jourISO())) })).toBeDefined()
+    const entetes = screen.getAllByRole('columnheader').map((c) => c.textContent)
+    expect(entetes).toEqual(['L', 'M', 'M', 'J', 'V', 'S', 'D'])
+  })
+
+  it('annonce le nombre de notes de chaque jour', async () => {
+    await ouvrirLeCalendrier()
+
+    // Le repère visuel est une barre de couleur ; l'information chiffrée passe
+    // par l'étiquette, pour qui ne voit pas la couleur.
+    const cellule = screen.getByRole('button', { name: jourDuJour() })
+    expect(cellule.getAttribute('aria-label')).toMatch(/note/)
+  })
+
+  it('montre les notes du jour choisi', async () => {
+    await ouvrirLeCalendrier()
+    fireEvent.click(screen.getByRole('button', { name: jourDuJour() }))
+
+    expect(await screen.findByText(/A mis la table/)).toBeDefined()
+    expect(screen.getByText(/Touchez une note pour la modifier/)).toBeDefined()
+  })
+
+  it('change de mois sans perdre la vue', async () => {
+    await ouvrirLeCalendrier()
+    const moisCourant = formaterMois(moisDe(jourISO()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mois précédent' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: formaterMois(decalerMois(moisDe(jourISO()), -1)) })).toBeDefined(),
+    )
+    expect(screen.queryByRole('heading', { name: moisCourant })).toBeNull()
+    expect(screen.getByRole('table')).toBeDefined()
+  })
+
+  it('permet de modifier une note depuis le calendrier', async () => {
+    await ouvrirLeCalendrier()
+    fireEvent.click(screen.getByRole('button', { name: jourDuJour() }))
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir la note : A mis la table/ }))
+
+    const zone = await screen.findByPlaceholderText(/Ce que vous avez observé/)
+    fireEvent.change(zone, { target: { value: 'Corrigé depuis le calendrier.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
+
+    await waitFor(async () => {
+      const note = await bd.notes.get('demo-demo-lucas-0-observation')
+      expect(note?.contenu).toBe('Corrigé depuis le calendrier.')
+    })
+  })
+
+  it('permet de supprimer une note depuis le calendrier', async () => {
+    window.confirm = () => true
+    await ouvrirLeCalendrier()
+    fireEvent.click(screen.getByRole('button', { name: jourDuJour() }))
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir la note : A mis la table/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Supprimer' }))
+
+    await waitFor(async () => {
+      expect(await bd.notes.get('demo-demo-lucas-0-observation')).toBeUndefined()
+    })
+  })
+
+  it('retient la vue choisie d’une visite à l’autre', async () => {
+    await ouvrirLeCalendrier()
+
+    // On ferme l'application et on la rouvre au tableau de bord.
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    expect(await screen.findByRole('table')).toBeDefined()
+  })
+
+  it('respecte les filtres de catégorie', async () => {
+    await ouvrirLeCalendrier()
+    fireEvent.click(screen.getByRole('button', { name: 'Incident' }))
+    fireEvent.click(await screen.findByRole('button', { name: jourDuJour() }))
+
+    // La note du jour est une observation : filtrée sur « incident », le jour est vide.
+    expect(await screen.findByText(/Aucune note ce jour-là/)).toBeDefined()
   })
 })

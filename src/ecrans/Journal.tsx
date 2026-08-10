@@ -2,18 +2,112 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import { LIBELLE_CATEGORIE, type CategorieNote, type Enfant, type Note } from '../db/types'
-import { formaterJour } from '../lib/dates'
+import {
+  bornesDuMois,
+  compterParJour,
+  decalerMois,
+  estDansLeMois,
+  formaterMois,
+  moisDe,
+  semainesDuMois,
+} from '../lib/calendrier'
+import { formaterJour, jourISO } from '../lib/dates'
 import { apercu, filtrerParCategories, grouperParJour } from '../lib/notes'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, EcranVide } from '../ui/elements'
 import { FiltresCategorie } from '../ui/PastillesCategorie'
 
 const PAS = 40
+const CLE_VUE = 'maisonnee:vue-journal'
 
-/** §5.2 — le journal : notes groupées par jour, du plus récent au plus ancien. */
+type Vue = 'liste' | 'calendrier'
+
+function vueEnregistree(): Vue {
+  try {
+    return localStorage.getItem(CLE_VUE) === 'calendrier' ? 'calendrier' : 'liste'
+  } catch {
+    return 'liste'
+  }
+}
+
+function retenirVue(vue: Vue): void {
+  try {
+    localStorage.setItem(CLE_VUE, vue)
+  } catch {
+    // Stockage refusé : le choix vaut pour la session, sans être retenu.
+  }
+}
+
+/** §5.2 — le journal, en liste chronologique ou en calendrier. */
 export function Journal({ enfant }: { enfant: Enfant }) {
-  const { aller } = useNavigation()
   const [filtres, setFiltres] = useState<CategorieNote[]>([])
+  const [vue, setVue] = useState<Vue>(vueEnregistree)
+
+  const changerVue = (suivante: Vue) => {
+    setVue(suivante)
+    retenirVue(suivante)
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FiltresCategorie actives={filtres} onChange={setFiltres} />
+        <div role="radiogroup" aria-label="Affichage du journal" className="flex gap-2">
+          <BoutonVue libelle="Liste" actif={vue === 'liste'} onClick={() => changerVue('liste')} />
+          <BoutonVue
+            libelle="Calendrier"
+            actif={vue === 'calendrier'}
+            onClick={() => changerVue('calendrier')}
+          />
+        </div>
+      </div>
+
+      {vue === 'liste' ? (
+        <VueListe enfant={enfant} filtres={filtres} />
+      ) : (
+        <VueCalendrier enfant={enfant} filtres={filtres} />
+      )}
+    </div>
+  )
+}
+
+function BoutonVue({
+  libelle,
+  actif,
+  onClick,
+}: {
+  libelle: string
+  actif: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={actif}
+      onClick={onClick}
+      className={`rounded-lg px-4 text-sm ring-2 transition ${
+        actif ? 'bg-encre text-papier font-bold ring-encre' : 'text-encre ring-encre/20'
+      }`}
+    >
+      {libelle}
+    </button>
+  )
+}
+
+/** Rien n'indiquait qu'une note se touche : la phrase le dit, sobrement (§7). */
+function Indication() {
+  return (
+    <p className="m-0 text-sm text-gris">
+      Touchez une note pour la modifier ou la supprimer.
+    </p>
+  )
+}
+
+// ── Vue liste ───────────────────────────────────────────────────────────────
+
+function VueListe({ enfant, filtres }: { enfant: Enfant; filtres: CategorieNote[] }) {
+  const { aller } = useNavigation()
   const [limite, setLimite] = useState(PAS)
 
   // Chargement progressif : on ne remonte que ce qui est affiché, plus une note
@@ -35,59 +129,258 @@ export function Journal({ enfant }: { enfant: Enfant }) {
   const visibles = filtrerParCategories(notes.slice(0, limite), filtres)
   const journees = grouperParJour(visibles)
 
-  return (
-    <div className="flex flex-col gap-5">
-      <FiltresCategorie actives={filtres} onChange={setFiltres} />
+  if (journees.length === 0) return <JournalVide enfant={enfant} filtre={filtres.length > 0} />
 
-      {journees.length === 0 ? (
-        <EcranVide
-          phrase={
-            filtres.length > 0
-              ? `Aucune note dans cette catégorie pour ${enfant.prenom}.`
-              : `Aucune note pour ${enfant.prenom}.`
-          }
-          action={
-            filtres.length > 0 ? (
-              <Bouton onClick={() => setFiltres([])}>Voir toutes les notes</Bouton>
-            ) : (
-              <Bouton
-                variante="principal"
-                onClick={() => aller({ nom: 'note', enfantId: enfant.id, dicter: true })}
-              >
-                Dicter une note
-              </Bouton>
-            )
-          }
-        />
+  return (
+    <>
+      <Indication />
+      {journees.map((journee) => (
+        <section key={journee.date}>
+          <h3 className="m-0 mb-2 text-sm text-gris first-letter:uppercase">
+            {formaterJour(journee.date)}
+          </h3>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {journee.notes.map((note) => (
+              <li key={note.id}>
+                <LigneNote
+                  note={note}
+                  couleur={enfant.couleur}
+                  onClick={() => aller({ nom: 'note', enfantId: enfant.id, noteId: note.id })}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {resteAVenir ? (
+        <Bouton onClick={() => setLimite((l) => l + PAS)}>Afficher les notes plus anciennes</Bouton>
+      ) : null}
+    </>
+  )
+}
+
+// ── Vue calendrier ──────────────────────────────────────────────────────────
+
+const INITIALES = [
+  { lettre: 'L', nom: 'lundi' },
+  { lettre: 'M', nom: 'mardi' },
+  { lettre: 'M', nom: 'mercredi' },
+  { lettre: 'J', nom: 'jeudi' },
+  { lettre: 'V', nom: 'vendredi' },
+  { lettre: 'S', nom: 'samedi' },
+  { lettre: 'D', nom: 'dimanche' },
+] as const
+
+function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: CategorieNote[] }) {
+  const { aller } = useNavigation()
+  const [mois, setMois] = useState(() => moisDe(jourISO()))
+  const [jourChoisi, setJourChoisi] = useState<string | null>(null)
+
+  const semaines = semainesDuMois(mois)
+  // La grille déborde sur les mois voisins : on charge de la première à la
+  // dernière case, sinon les jours de bordure paraîtraient toujours vides.
+  const premier = semaines[0]?.[0] ?? bornesDuMois(mois).debut
+  const dernier = semaines.at(-1)?.at(-1) ?? bornesDuMois(mois).fin
+
+  const notes = useLiveQuery(
+    () =>
+      bd.notes
+        .where('[enfantId+date]')
+        .between([enfant.id, premier], [enfant.id, `${dernier}￿`], true, true)
+        .toArray(),
+    [enfant.id, premier, dernier],
+  )
+
+  if (notes === undefined) return <p className="text-gris">Chargement…</p>
+
+  const retenues = filtrerParCategories(notes, filtres)
+  const compte = compterParJour(retenues)
+  const aujourdhui = jourISO()
+  const duJour = jourChoisi
+    ? retenues.filter((n) => n.date.slice(0, 10) === jourChoisi).sort((a, b) => b.creeLe.localeCompare(a.creeLe))
+    : []
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <Bouton
+          variante="discret"
+          onClick={() => {
+            setMois(decalerMois(mois, -1))
+            setJourChoisi(null)
+          }}
+        >
+          <span aria-hidden>←</span>
+          <span className="sr-only">Mois précédent</span>
+        </Bouton>
+        <h3 className="m-0 text-lg font-bold first-letter:uppercase" aria-live="polite">
+          {formaterMois(mois)}
+        </h3>
+        <Bouton
+          variante="discret"
+          onClick={() => {
+            setMois(decalerMois(mois, 1))
+            setJourChoisi(null)
+          }}
+        >
+          <span aria-hidden>→</span>
+          <span className="sr-only">Mois suivant</span>
+        </Bouton>
+      </div>
+
+      <table className="w-full table-fixed border-collapse">
+        <caption className="sr-only">
+          Nombre de notes par jour pour {enfant.prenom}, en {formaterMois(mois)}
+        </caption>
+        <thead>
+          <tr>
+            {INITIALES.map((jour, index) => (
+              <th key={index} scope="col" className="pb-1 text-sm font-normal text-gris">
+                <abbr title={jour.nom} className="no-underline">
+                  {jour.lettre}
+                </abbr>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {semaines.map((semaine) => (
+            <tr key={semaine[0]}>
+              {semaine.map((jour) => (
+                <td key={jour} className="p-0.5 text-center align-top">
+                  <CaseJour
+                    jour={jour}
+                    couleur={enfant.couleur}
+                    nombre={compte.get(jour) ?? 0}
+                    dansLeMois={estDansLeMois(jour, mois)}
+                    aujourdhui={jour === aujourdhui}
+                    choisi={jour === jourChoisi}
+                    onClick={() => setJourChoisi(jour === jourChoisi ? null : jour)}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {jourChoisi === null ? (
+        <p className="m-0 text-sm text-gris">
+          Touchez un jour pour voir ses notes.
+          {compte.size === 0 ? ` Aucune note en ${formaterMois(mois)}.` : ''}
+        </p>
       ) : (
-        <>
-          {journees.map((journee) => (
-            <section key={journee.date}>
-              <h3 className="m-0 mb-2 text-sm text-gris first-letter:uppercase">
-                {formaterJour(journee.date)}
-              </h3>
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                {journee.notes.map((note) => (
+        <section>
+          <h3 className="m-0 mb-2 text-sm text-gris first-letter:uppercase">
+            {formaterJour(jourChoisi)}
+          </h3>
+          {duJour.length === 0 ? (
+            // Un jour vide n'affiche rien de décoratif (§5.2) : une phrase et une action.
+            <EcranVide
+              phrase={`Aucune note ce jour-là pour ${enfant.prenom}.`}
+              action={
+                <Bouton
+                  variante="principal"
+                  onClick={() => aller({ nom: 'note', enfantId: enfant.id })}
+                >
+                  Écrire une note
+                </Bouton>
+              }
+            />
+          ) : (
+            <>
+              <Indication />
+              <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+                {duJour.map((note) => (
                   <li key={note.id}>
                     <LigneNote
                       note={note}
                       couleur={enfant.couleur}
-                      onClick={() =>
-                        aller({ nom: 'note', enfantId: enfant.id, noteId: note.id })
-                      }
+                      onClick={() => aller({ nom: 'note', enfantId: enfant.id, noteId: note.id })}
                     />
                   </li>
                 ))}
               </ul>
-            </section>
-          ))}
-
-          {resteAVenir ? (
-            <Bouton onClick={() => setLimite((l) => l + PAS)}>Afficher les notes plus anciennes</Bouton>
-          ) : null}
-        </>
+            </>
+          )}
+        </section>
       )}
     </div>
+  )
+}
+
+function CaseJour({
+  jour,
+  couleur,
+  nombre,
+  dansLeMois,
+  aujourdhui,
+  choisi,
+  onClick,
+}: {
+  jour: string
+  couleur: string
+  nombre: number
+  dansLeMois: boolean
+  aujourdhui: boolean
+  choisi: boolean
+  onClick: () => void
+}) {
+  const numero = Number(jour.slice(8))
+  const etiquette = `${formaterJour(jour)}${
+    nombre === 0 ? ', aucune note' : `, ${nombre} note${nombre > 1 ? 's' : ''}`
+  }`
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={choisi}
+      aria-label={etiquette}
+      className={[
+        'flex h-12 w-full flex-col items-center justify-center gap-1 rounded-lg transition',
+        choisi ? 'bg-encre text-papier font-bold' : dansLeMois ? 'text-encre' : 'text-gris/50',
+        aujourdhui && !choisi ? 'ring-2 ring-encre/30' : '',
+      ].join(' ')}
+    >
+      <span aria-hidden className="text-sm leading-none">
+        {numero}
+      </span>
+      {/* La couleur de l'enfant marque les jours occupés : le même repère que
+          partout ailleurs (§7). Le nombre reste dit à voix haute par l'étiquette. */}
+      <span
+        aria-hidden
+        className="h-1.5 rounded-full transition"
+        style={{
+          width: nombre === 0 ? 0 : `${Math.min(nombre, 3) * 5 + 3}px`,
+          backgroundColor: choisi ? 'var(--color-papier)' : couleur,
+        }}
+      />
+    </button>
+  )
+}
+
+// ── Commun ──────────────────────────────────────────────────────────────────
+
+function JournalVide({ enfant, filtre }: { enfant: Enfant; filtre: boolean }) {
+  const { aller } = useNavigation()
+  return (
+    <EcranVide
+      phrase={
+        filtre
+          ? `Aucune note dans cette catégorie pour ${enfant.prenom}.`
+          : `Aucune note pour ${enfant.prenom}.`
+      }
+      action={
+        <Bouton
+          variante="principal"
+          onClick={() => aller({ nom: 'note', enfantId: enfant.id, dicter: true })}
+        >
+          Dicter une note
+        </Bouton>
+      }
+    />
   )
 }
 
