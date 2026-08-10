@@ -1,25 +1,35 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
-import { CATEGORIES, LIBELLE_CATEGORIE, type CategorieNote, type Note } from '../db/types'
+import {
+  CATEGORIES,
+  LIBELLE_CATEGORIE,
+  type CategorieNote,
+  type Enfant,
+  type Note,
+} from '../db/types'
 import { formaterJour, ilYAJours, jourISO } from '../lib/dates'
+import { assemblerBrouillon } from '../lib/brouillonRapport'
 import { exporterDocx, exporterPdf, MENTION_BROUILLON } from '../lib/export'
 import { apercu } from '../lib/notes'
-import {
-  apercuEnvoi,
-  ErreurGeneration,
-  genererRapport,
-  preparerEnvoi,
-  restituer,
-} from '../lib/rapport'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
-import { ChampZone } from '../ui/champs'
 import { Markdown } from '../ui/Markdown'
 
-type Etape = 'choix' | 'apercu' | 'generation' | 'relecture'
+type Etape = 'choix' | 'relecture'
 
-/** §5.4 — de la période au document exporté, sans jamais envoyer une identité. */
+/**
+ * §5.4 — de la période au document exporté.
+ *
+ * Le brouillon est **assemblé sur l'appareil**, sans intelligence artificielle :
+ * les notes sont rangées dans les rubriques du §6.4 et citées telles quelles.
+ * Rien ne sort d'ici, l'écran fonctionne hors ligne, et l'invention d'un fait —
+ * « l'échec le plus grave possible » du §9 — devient impossible par construction.
+ *
+ * La génération par un modèle reste écrite et testée (`lib/rapport.ts`, la route
+ * `/api/rapport`, le pseudonymiseur) : y revenir demande une clé d'API et de
+ * rebrancher `preparerEnvoi` / `genererRapport` ici.
+ */
 export function Rapport({ enfantId }: { enfantId: string }) {
   const { aller, retour } = useNavigation()
   const enfant = useLiveQuery(async () => (await bd.enfants.get(enfantId)) ?? null, [enfantId])
@@ -33,12 +43,9 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   const [fin, setFin] = useState(() => jourISO())
   const [categories, setCategories] = useState<CategorieNote[]>([])
   const [ecartees, setEcartees] = useState<Set<string>>(new Set())
-  const [termes, setTermes] = useState('')
 
   const [etape, setEtape] = useState<Etape>('choix')
   const [contenu, setContenu] = useState('')
-  const [erreur, setErreur] = useState<string | null>(null)
-  const abandon = useRef<AbortController | null>(null)
 
   const notesPeriode = useLiveQuery(
     () =>
@@ -49,28 +56,11 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     [enfantId, debut, fin],
   )
 
-  const termesLibres = useMemo(
-    () =>
-      termes
-        .split(/[\n,;]/)
-        .map((t) => t.trim())
-        .filter((t) => t.length > 1),
-    [termes],
-  )
-
   const retenues = useMemo(() => {
     const dansCategorie = (note: Note) =>
       categories.length === 0 || categories.includes(note.categorie)
     return (notesPeriode ?? []).filter((n) => dansCategorie(n) && !ecartees.has(n.id))
   }, [notesPeriode, categories, ecartees])
-
-  const envoi = useMemo(
-    () =>
-      enfant && retenues.length > 0
-        ? preparerEnvoi({ enfant, notes: retenues, debut, fin, termesLibres })
-        : null,
-    [enfant, retenues, debut, fin, termesLibres],
-  )
 
   if (enfant === undefined || notesPeriode === undefined) return <Ecran>Chargement…</Ecran>
   if (enfant === null) {
@@ -81,37 +71,26 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     )
   }
 
-  async function lancerGeneration() {
-    if (!envoi || envoi.fuites.length > 0) return
-    setErreur(null)
-    setEtape('generation')
-    abandon.current = new AbortController()
+  // Capturé après la garde : la fonction d'assemblage le referme sans avoir à
+  // réaffirmer qu'il n'est pas nul.
+  const courant: Enfant = enfant
 
-    try {
-      const brut = await genererRapport(envoi.charge, { signal: abandon.current.signal })
-      // Le démasquage se fait ici, localement (§6.3).
-      const restitue = restituer(brut, envoi.table)
-      setContenu(restitue)
-      setEtape('relecture')
+  /** Assemblage local : aucune requête, aucune attente, rien qui sorte. */
+  async function assembler() {
+    const brouillon = assemblerBrouillon({ enfant: courant, notes: retenues, debut, fin })
+    setContenu(brouillon)
+    setEtape('relecture')
 
-      await bd.rapports.add({
-        id: crypto.randomUUID(),
-        enfantId,
-        debut,
-        fin,
-        categories: categories.length > 0 ? categories : [...CATEGORIES],
-        notesIds: retenues.map((n) => n.id),
-        contenu: restitue,
-        genereLe: new Date().toISOString(),
-      })
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        setEtape('apercu')
-        return
-      }
-      setErreur(e instanceof ErreurGeneration ? e.message : 'La génération a échoué.')
-      setEtape('apercu')
-    }
+    await bd.rapports.add({
+      id: crypto.randomUUID(),
+      enfantId,
+      debut,
+      fin,
+      categories: categories.length > 0 ? categories : [...CATEGORIES],
+      notesIds: retenues.map((n) => n.id),
+      contenu: brouillon,
+      genereLe: new Date().toISOString(),
+    })
   }
 
   const titre = `${enfant.prenom} ${enfant.initialeNom}.`
@@ -136,30 +115,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     <Ecran>
       <EnTete titre="Générer un rapport" sousTitre={titre} couleur={enfant.couleur} retour={retour} />
 
-      {etape === 'generation' ? (
-        <div className="flex flex-col gap-4 py-10">
-          <p className="m-0 text-lg">Rédaction du brouillon en cours…</p>
-          <p className="m-0 text-sm text-gris">
-            {retenues.length} note{retenues.length > 1 ? 's' : ''} envoyée
-            {retenues.length > 1 ? 's' : ''}, sans aucune identité. Cela prend en général moins
-            d’une minute.
-          </p>
-          <div>
-            <Bouton variante="discret" onClick={() => abandon.current?.abort()}>
-              Annuler
-            </Bouton>
-          </div>
-        </div>
-      ) : etape === 'apercu' ? (
-        <ApercuEnvoi
-          envoi={envoi}
-          termes={termes}
-          onTermes={setTermes}
-          erreur={erreur}
-          onRetour={() => setEtape('choix')}
-          onGenerer={() => void lancerGeneration()}
-        />
-      ) : (
+      {(
         <ChoixPeriode
           debut={debut}
           fin={fin}
@@ -172,7 +128,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
           ecartees={ecartees}
           setEcartees={setEcartees}
           finDernier={dernier?.fin}
-          onSuite={() => setEtape('apercu')}
+          onSuite={() => void assembler()}
         />
       )}
     </Ecran>
@@ -344,74 +300,7 @@ function ChoixPeriode(props: {
           desactive={props.retenues.length === 0}
           onClick={props.onSuite}
         >
-          Voir ce qui sera envoyé
-        </Bouton>
-      </div>
-    </div>
-  )
-}
-
-function ApercuEnvoi(props: {
-  envoi: ReturnType<typeof preparerEnvoi> | null
-  termes: string
-  onTermes: (v: string) => void
-  erreur: string | null
-  onRetour: () => void
-  onGenerer: () => void
-}) {
-  const { envoi } = props
-  if (!envoi) {
-    return <EcranVide phrase="Aucune note à envoyer." />
-  }
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="rounded-lg bg-carte/60 p-4">
-        <h2 className="m-0 mb-1 text-lg font-bold">Ce qui va être envoyé</h2>
-        <p className="m-0 text-sm text-gris">
-          Les identités ont été remplacées par des jetons. Rien d’autre ne sort de cet appareil,
-          et les prénoms sont remis en place ici, à la réception.
-        </p>
-      </div>
-
-      {/* Le module ne masque que ce qu'il connaît (§6.3) : cet écran est le
-          garde-fou contre un prénom de frère ou un nom de voisin en texte libre. */}
-      <ChampZone
-        etiquette="Autres mots à masquer (prénoms de frères et sœurs, voisins, lieux…)"
-        indication="Un par ligne, ou séparés par des virgules"
-        valeur={props.termes}
-        onChange={props.onTermes}
-        lignes={2}
-      />
-
-      {envoi.fuites.length > 0 ? (
-        <p className="m-0 rounded-lg bg-alerte/10 p-3 text-alerte" role="alert">
-          Envoi bloqué : {envoi.fuites.join(', ')} apparaît encore en clair. Ajoutez le terme
-          ci-dessus, ou retirez la note concernée.
-        </p>
-      ) : null}
-
-      <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-carte/60 p-4 text-xs whitespace-pre-wrap">
-        {apercuEnvoi(envoi.charge)}
-      </pre>
-
-      {props.erreur ? (
-        <p className="m-0 rounded-lg bg-alerte/10 p-3 text-alerte" role="alert">
-          {props.erreur}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap gap-3">
-        <Bouton
-          variante="principal"
-          principale
-          desactive={envoi.fuites.length > 0}
-          onClick={props.onGenerer}
-        >
-          Générer le brouillon
-        </Bouton>
-        <Bouton variante="discret" onClick={props.onRetour}>
-          Revenir aux notes
+          Assembler le brouillon
         </Bouton>
       </div>
     </div>

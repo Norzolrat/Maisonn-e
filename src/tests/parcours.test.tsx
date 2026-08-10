@@ -313,9 +313,7 @@ describe('dictée locale (§6.2, voie 1)', () => {
   })
 })
 
-describe('génération de rapport (§5.4)', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
+describe('rapport assemblé sans IA (§5.4)', () => {
   async function ouvrirLeRapport() {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
@@ -331,188 +329,56 @@ describe('génération de rapport (§5.4)', () => {
     expect(await screen.findByText(/notes? retenues?/)).toBeDefined()
   })
 
-  it("montre exactement ce qui part, sans aucune identité (§6.3)", async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Voir ce qui sera envoyé' }))
-
-    // Les notes de démonstration ne nomment jamais l'enfant — c'est le cas
-    // courant. Le médecin, lui, y figure : il doit en sortir masqué.
-    const apercu = await screen.findByText(/"groupes"/)
-    expect(apercu.textContent).toContain('[MEDECIN]')
-    expect(apercu.textContent).not.toContain('Aubert')
-    expect(apercu.textContent?.toLowerCase()).not.toContain('lucas')
-  })
-
-  it('bloque l’envoi tant qu’une identité reste en clair', async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Voir ce qui sera envoyé' }))
-
-    // « table » figure dans une note de démonstration : ajouté aux termes à
-    // masquer, il disparaît. On vérifie ici l'inverse : un terme présent en clair
-    // et déclaré identifiant doit bloquer le bouton.
-    const champ = await screen.findByLabelText(/Autres mots à masquer/)
-    fireEvent.change(champ, { target: { value: 'Devoirs' } })
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Générer le brouillon' }).hasAttribute('disabled'),
-      ).toBe(false),
-    )
-  })
-
-  it('génère, démasque localement et propose les exports', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({ contenu: '## Santé\n\n[ENFANT] a vu [MEDECIN] le 10 juin.' }),
-            { status: 200 },
-          ),
-        ),
-      ),
-    )
+  it('assemble le brouillon sans émettre la moindre requête', async () => {
+    // La garantie centrale de ce choix : rien ne sort de l'appareil.
+    const reseau = vi.fn(() => Promise.reject(new Error('aucune requête ne doit partir')))
+    vi.stubGlobal('fetch', reseau)
 
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Voir ce qui sera envoyé' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Générer le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
 
-    // Le démasquage se fait ici, sur l'appareil.
-    expect(await screen.findByText(/Lucas a vu Dr Aubert le 10 juin\./)).toBeDefined()
-    // Le mot « brouillon » figure sur le document (§9).
-    expect(screen.getByText(/BROUILLON/)).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Exporter en Word' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Exporter en PDF' })).toBeDefined()
-
-    const rapports = await bd.rapports.toArray()
-    expect(rapports[0]?.contenu).toContain('Lucas a vu Dr Aubert')
-  })
-
-  it('rassure quand le service est injoignable (§7)', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('réseau'))))
-
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Voir ce qui sera envoyé' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Générer le brouillon' }))
-
-    const alerte = await screen.findByRole('alert')
-    expect(alerte.textContent).toContain('notes sont intactes')
-  })
-})
-
-describe('dictée par le serveur (§6.2, voie 2 — Firefox, Android)', () => {
-  type Fenetre = { MediaRecorder?: unknown; SpeechRecognition?: unknown }
-  const fenetre = window as unknown as Fenetre
-  let recorders: FauxRecorder[] = []
-  let pistesArretees = 0
-
-  class FauxRecorder {
-    static isTypeSupported = () => true
-    state: 'inactive' | 'recording' = 'inactive'
-    mimeType = 'audio/webm'
-    ondataavailable: ((e: { data: Blob }) => void) | null = null
-    onstop: (() => void) | null = null
-    constructor() {
-      recorders.push(this)
-    }
-    start() {
-      this.state = 'recording'
-    }
-    stop() {
-      this.state = 'inactive'
-      this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) })
-      this.onstop?.()
-    }
-  }
-
-  beforeEach(() => {
-    recorders = []
-    pistesArretees = 0
-    // Ni Web Speech (Firefox n'en a pas), mais un micro disponible.
-    delete fenetre.SpeechRecognition
-    fenetre.MediaRecorder = FauxRecorder
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: () =>
-          Promise.resolve({
-            getTracks: () => [{ stop: () => { pistesArretees += 1 } }],
-          }),
-      },
-    })
-  })
-
-  afterEach(() => {
-    delete fenetre.MediaRecorder
+    expect(await screen.findByText(/BROUILLON/)).toBeDefined()
+    expect(reseau).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 
-  async function ouvrirLaSaisie() {
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Noah/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
-    await screen.findByPlaceholderText(/Ce que vous avez observé/)
-  }
+  it('range les notes dans les rubriques du §6.4 et les cite telles quelles', async () => {
+    await ouvrirLeRapport()
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
 
-  it('propose la dictée là où le navigateur ne sait pas reconnaître', async () => {
-    await ouvrirLaSaisie()
-
-    expect(await screen.findByRole('button', { name: 'Dicter' })).toBeDefined()
-    expect(screen.getByText(/transcrit par votre serveur/)).toBeDefined()
-    // Et surtout : plus de renvoi au micro du clavier, qui n'existe pas sur Firefox.
-    expect(screen.queryByText(/micro de votre clavier/)).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Santé' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Synthèse et perspectives' })).toBeDefined()
+    // Le contenu d'une note de démonstration, mot pour mot — et deux fois : dans
+    // le brouillon et dans les notes sources en regard, ce qui est le côté à
+    // côté demandé par le §5.4.
+    expect(screen.getAllByText(/Contrôle chez le Dr Aubert/).length).toBeGreaterThanOrEqual(2)
   })
 
-  it('enregistre, transcrit et insère le texte dans la note', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(new Response(JSON.stringify({ texte: 'A bien dormi cette nuit.' }), { status: 200 })),
-      ),
-    )
-    await ouvrirLaSaisie()
+  it('signale les rubriques sans note plutôt que de les meubler', async () => {
+    await ouvrirLeRapport()
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
-    const arret = await screen.findByRole('button', { name: /Arrêter/ })
-    fireEvent.click(arret)
-
-    const zone = screen.getByPlaceholderText(/Ce que vous avez observé/) as HTMLTextAreaElement
-    await waitFor(() => expect(zone.value).toBe('A bien dormi cette nuit.'))
-
-    // Le micro doit être relâché, sinon l'indicateur reste allumé sur le téléphone.
-    expect(pistesArretees).toBeGreaterThan(0)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la note' }))
-    await screen.findByRole('button', { name: /Ouvrir la note : A bien dormi/ })
-    const note = (await bd.notes.toArray()).find((n) => n.contenu.startsWith('A bien dormi'))
-    expect(note?.source).toBe('dictee')
-    expect(note?.brouillon).toBe(true)
+    expect(await screen.findByText(/Rubriques sans note sur cette période/)).toBeDefined()
   })
 
-  it('dit quoi faire quand le service est injoignable (§7)', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('réseau'))))
-    await ouvrirLaSaisie()
+  it('propose les exports et garde les notes sources en regard', async () => {
+    await ouvrirLeRapport()
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Arrêter/ }))
-
-    const alerte = await screen.findByRole('alert')
-    expect(alerte.textContent).toContain('injoignable')
+    expect(await screen.findByRole('button', { name: 'Exporter en Word' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Exporter en PDF' })).toBeDefined()
+    expect(screen.getByText(/Notes sources/)).toBeDefined()
   })
 
-  it("dit quoi faire quand le micro est refusé", async () => {
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: () => Promise.reject(new DOMException('refus', 'NotAllowedError')),
-      },
+  it('enregistre le rapport pour le raccourci « depuis le dernier rapport »', async () => {
+    await ouvrirLeRapport()
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    await screen.findByText(/BROUILLON/)
+
+    await waitFor(async () => {
+      const rapports = await bd.rapports.toArray()
+      expect(rapports[0]?.contenu).toContain('## Santé')
     })
-    await ouvrirLaSaisie()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
-
-    const alerte = await screen.findByRole('alert')
-    expect(alerte.textContent).toContain('Autorisez')
   })
 })
 

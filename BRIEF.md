@@ -268,16 +268,19 @@ Le remplacement inverse s'applique **localement** sur la réponse reçue. Écrir
 
 ### 6.4 Génération du rapport
 
-Appel via la route `/api/rapport` de la micro-API, seule détentrice de la clé. Modèle : `claude-sonnet-5`.
+**Le brouillon est assemblé sur l'appareil, sans intelligence artificielle.** Les notes retenues sont réparties dans les rubriques ci-dessous, triées par date et **citées telles qu'elles ont été écrites**. Aucune phrase n'est produite par une machine : l'application range et recopie.
 
-Le prompt système doit imposer :
-- une structure fixe : **Santé — Scolarité — Développement et comportement — Socialisation — Relations familiales — Autonomie — Synthèse et perspectives** ;
-- une rubrique omise si aucune note ne l'alimente, jamais remplie de généralités ;
-- un registre professionnel, factuel, **descriptif et non interprétatif** : ce qui a été observé, daté, à distinguer explicitement de ce qui est supposé ;
-- aucune information absente des notes fournies — l'invention d'un fait est l'échec le plus grave possible pour ce produit ;
-- des dates rattachées aux faits marquants.
+Ce choix rend l'invention d'un fait — « l'échec le plus grave possible » du §9 — impossible par construction, plutôt que simplement improbable. La relecture consiste dès lors à rédiger les liaisons et la synthèse, non à vérifier chaque affirmation. Le rapport se prépare hors ligne, sans clé d'API, sans que rien ne sorte de l'appareil.
 
-Envoyer les notes groupées par catégorie et triées par date, avec la période couverte et le type d'accueil.
+La rubrique « Synthèse et perspectives » reste vide, à rédiger : c'est là que s'exerce son jugement professionnel, et aucune machine n'a à l'écrire à sa place. Une rubrique qu'aucune note n'alimente n'est pas remplie de généralités — elle est signalée en fin de document.
+
+La génération par un modèle reste écrite et testée (pseudonymiseur du §6.3, route `/api/rapport`, modèle `claude-sonnet-5`). Y revenir demande une clé d'API et de rebrancher l'écran ; le coût mesuré est de trois à six centimes par rapport.
+
+Structure fixe : **Santé — Scolarité — Développement et comportement — Socialisation — Relations familiales — Autonomie — Synthèse et perspectives**.
+
+Correspondance entre les catégories du §4 et les rubriques : `sante` → Santé ; `scolarite` → Scolarité ; `observation` et `incident` → Développement et comportement ; `activite` → Socialisation ; `famille` → Relations familiales. **« Autonomie » n'a aucune catégorie qui l'alimente** — le §4 n'en comporte pas, et deviner laquelle des observations en relève reviendrait à inventer. La rubrique est donc signalée comme non documentée.
+
+Chaque note est datée, heure comprise quand elle en porte une, et le registre reste celui de ses propres notes : factuel, descriptif, non interprétatif — puisque c'est son texte.
 
 ---
 
@@ -346,5 +349,6 @@ Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la
 | Voie 2 de la dictée | Reconnaissance en ligne du navigateur, avec consentement | Transcription par un service Whisper auto-hébergé | Firefox n'a jamais livré la Web Speech API et la plupart des Android n'ont pas de modèle local : la voie 1 seule ne couvrait qu'une minorité d'appareils. L'audio sort de l'appareil mais reste dans l'infrastructure de l'utilisatrice, au lieu de partir chez l'éditeur du navigateur. |
 | Phrase secrète | Implicite | Facultative, et ne commande que la synchronisation | Sans elle, l'application reste entièrement locale — ce qu'elle doit savoir faire de toute façon (§2). L'imposer aurait fait payer une phrase secrète à qui ne synchronise pas. |
 | Gris de service | `#6B7688` | `#687284` | 4,33:1 sur le papier, sous le seuil de lisibilité, alors que le §7 place la lisibilité avant tout le reste. |
+| Génération du rapport | Appel à un modèle, pseudonymisé | Brouillon assemblé localement, sans IA | L'invention d'un fait devient impossible par construction plutôt qu'improbable, et le rapport se prépare hors ligne, sans clé ni sortie de données. La voie IA reste écrite et testée, débranchée de l'interface. |
 
 **Avant la mise en service réelle**, vérifier auprès de l'employeur de l'utilisatrice (département ou association) ce que sa politique autorise en matière d'outil personnel de traitement de données d'enfants confiés. Certains services imposent leur propre logiciel, et cette réponse peut changer l'usage prévu.
