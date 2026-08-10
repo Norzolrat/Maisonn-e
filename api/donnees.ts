@@ -10,9 +10,9 @@ import postgres from 'npm:postgres@^3.4.7'
 
 const url =
   Deno.env.get('DATABASE_URL') ??
-  `postgres://${Deno.env.get('POSTGRES_USER') ?? 'cahier'}:${
+  `postgres://${Deno.env.get('POSTGRES_USER') ?? 'maisonnee'}:${
     Deno.env.get('POSTGRES_PASSWORD') ?? ''
-  }@db:5432/${Deno.env.get('POSTGRES_DB') ?? 'cahier'}`
+  }@db:5432/${Deno.env.get('POSTGRES_DB') ?? 'maisonnee'}`
 
 export const sql = postgres(url, { max: 4, onnotice: () => {} })
 

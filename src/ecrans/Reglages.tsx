@@ -240,7 +240,7 @@ function Sauvegarde() {
       <input
         ref={fichier}
         type="file"
-        accept=".cahier-backup,application/json"
+        accept=".maisonnee-backup,.cahier-backup,application/json"
         onChange={(e) => {
           setEnAttenteDeFichier(e.target.files?.[0] ?? null)
           setMessage(null)

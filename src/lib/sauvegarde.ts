@@ -23,7 +23,9 @@ import { telecharger } from './export'
  * disque externe sans que personne ne puisse le lire.
  */
 
-export const FORMAT = 'cahier-sauvegarde'
+export const FORMAT = 'maisonnee-sauvegarde'
+/** L'application s'est d'abord appelée Cahier : ses sauvegardes restent lisibles. */
+const FORMATS_ACCEPTES = [FORMAT, 'cahier-sauvegarde']
 
 export type Sauvegarde = {
   format: typeof FORMAT
@@ -68,7 +70,7 @@ export async function construireSauvegarde(cle: CryptoKey, sel: Uint8Array): Pro
 }
 
 export function nomSauvegarde(date = new Date()): string {
-  return `cahier-sauvegarde-${date.toISOString().slice(0, 10)}.cahier-backup`
+  return `maisonnee-sauvegarde-${date.toISOString().slice(0, 10)}.maisonnee-backup`
 }
 
 export async function exporterSauvegarde(cle: CryptoKey, sel: Uint8Array): Promise<void> {
@@ -86,12 +88,12 @@ export function lireSauvegarde(texte: string): Sauvegarde {
   try {
     brut = JSON.parse(texte)
   } catch {
-    throw new ErreurSauvegarde("Ce fichier n'est pas une sauvegarde Cahier.")
+    throw new ErreurSauvegarde("Ce fichier n'est pas une sauvegarde Maisonnée.")
   }
 
   const s = brut as Partial<Sauvegarde>
-  if (s.format !== FORMAT || s.version !== 1 || typeof s.sel !== 'string' || !Array.isArray(s.enregistrements)) {
-    throw new ErreurSauvegarde("Ce fichier n'est pas une sauvegarde Cahier.")
+  if (!FORMATS_ACCEPTES.includes(s.format as string) || s.version !== 1 || typeof s.sel !== 'string' || !Array.isArray(s.enregistrements)) {
+    throw new ErreurSauvegarde("Ce fichier n'est pas une sauvegarde Maisonnée.")
   }
   return s as Sauvegarde
 }

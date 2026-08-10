@@ -21,6 +21,9 @@ export const ITERATIONS = 300_000
 const LONGUEUR_SEL = 16
 const LONGUEUR_IV = 12
 
+// Séparateurs de domaine HKDF. Ils portent l'ancien nom de l'application et
+// doivent le garder : les changer changerait toutes les clés dérivées, donc
+// rendrait illisible chaque note déjà chiffrée et invaliderait le compte.
 const INFO_CHIFFREMENT = 'cahier:chiffrement:v1'
 const INFO_AUTHENTIFICATION = 'cahier:authentification:v1'
 

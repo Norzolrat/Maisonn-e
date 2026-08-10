@@ -1,4 +1,4 @@
-# Conventions de code — Cahier
+# Conventions de code — Maisonnée
 
 Ce document couvre le **code**. Le produit est décrit dans `BRIEF.md`. Les deux ne se
 mélangent pas : une question « qu'est-ce que l'app doit faire ? » se répond dans `BRIEF.md`,

@@ -22,7 +22,7 @@ export function TableauDeBord() {
     <>
       <Ecran>
         <EnTete
-          titre="Cahier"
+          titre="Maisonnée"
           sousTitre={
             accueillis.length > 0
               ? `${accueillis.length} enfant${accueillis.length > 1 ? 's' : ''} accueilli${accueillis.length > 1 ? 's' : ''}`

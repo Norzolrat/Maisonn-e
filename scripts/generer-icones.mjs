@@ -120,7 +120,7 @@ function svg() {
     return `  <rect x="18" y="${y}" width="${l.toFixed(1)}" height="8" rx="1.5" fill="${hex}"/>`
   }).join('\n')
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Cahier">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Maisonnée">
   <rect width="100" height="100" rx="18" fill="#FAF8F5"/>
 ${barres}
 </svg>

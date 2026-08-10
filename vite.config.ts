@@ -19,8 +19,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Cahier',
-        short_name: 'Cahier',
+        name: 'Maisonnée',
+        short_name: 'Maisonnée',
         description: 'Suivi et écrits professionnels pour assistante familiale',
         lang: 'fr',
         dir: 'ltr',

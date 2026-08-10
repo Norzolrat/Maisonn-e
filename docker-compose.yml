@@ -37,7 +37,7 @@ services:
     profiles: ["backend"]
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-cahier}
+      POSTGRES_USER: ${POSTGRES_USER:-maisonnee}
       # Volontairement sans valeur par défaut ET sans `:?` : Compose interpole les
       # variables de TOUS les services, profils inactifs compris, si bien qu'un `:?`
       # ici ferait échouer `docker compose up` sur un clone frais sans .env — ce qui
@@ -45,19 +45,19 @@ services:
       # refuse de s'initialiser avec un message explicite, et seulement au moment où
       # quelqu'un démarre réellement le profil `backend`.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
-      POSTGRES_DB: ${POSTGRES_DB:-cahier}
+      POSTGRES_DB: ${POSTGRES_DB:-maisonnee}
     volumes:
       - donnees_db:/var/lib/postgresql/data
     # Aucun port publié sur l'hôte : le service `api` joint la base par le réseau
     # Compose (`db:5432`), et exposer Postgres n'apporterait rien qu'une collision
     # avec un Postgres déjà installé et de la surface offerte pour rien (§2).
     # Pour inspecter la base ponctuellement :
-    #   docker compose exec db psql -U cahier -d cahier
+    #   docker compose exec db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
     # ou décommenter, en choisissant un port libre :
     # ports:
     #   - "127.0.0.1:${PORT_DB:-5433}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cahier}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-maisonnee}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -76,7 +76,7 @@ services:
       # Seul endroit du projet où cette clé existe (§2, §6.4). Elle n'est
       # injectée ni dans le service `web`, ni dans une étape de build du front.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      DATABASE_URL: postgres://${POSTGRES_USER:-cahier}:${POSTGRES_PASSWORD:-}@db:5432/${POSTGRES_DB:-cahier}
+      DATABASE_URL: postgres://${POSTGRES_USER:-maisonnee}:${POSTGRES_PASSWORD:-}@db:5432/${POSTGRES_DB:-maisonnee}
       # Passez à 0 une fois votre phrase secrète créée : plus personne ne pourra
       # alors revendiquer le compte sur ce serveur.
       INSCRIPTION_OUVERTE: ${INSCRIPTION_OUVERTE:-1}

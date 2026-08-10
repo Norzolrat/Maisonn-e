@@ -34,6 +34,10 @@ export type Reglage = {
  * IndexedDB est la source de vérité (§2, local-first). Le serveur n'en est qu'un
  * miroir chiffré, et l'application doit fonctionner entièrement sans lui.
  */
+// Le nom de la base porte l'ancien nom de l'application, et le garde : le
+// renommer ouvrirait une base vide à côté, laissant orphelines les notes déjà
+// écrites et surtout le sel, sans lequel la phrase secrète ne redonne pas la
+// même clé. Un identifiant de stockage n'a pas à suivre le nom du produit.
 export const bd = new Dexie('cahier') as Dexie & {
   enfants: EntityTable<Enfant, 'id'>
   notes: EntityTable<Note, 'id'>

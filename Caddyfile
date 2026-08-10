@@ -3,7 +3,7 @@
 }
 
 # En local, l'image écoute sur :80. En production, renseigner ADRESSE_SITE avec le
-# domaine (ex. cahier.exemple.fr) suffit à déclencher le HTTPS automatique de Caddy —
+# domaine (ex. maisonnee.exemple.fr) suffit à déclencher le HTTPS automatique de Caddy —
 # sans quoi ni la dictée ni l'installation PWA ne fonctionneront sur le téléphone (§8, phase 5).
 {$ADRESSE_SITE::80} {
 	encode gzip zstd

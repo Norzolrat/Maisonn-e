@@ -1,4 +1,4 @@
-# Brief projet — « Cahier », application de suivi pour assistante familiale
+# Brief projet — « Maisonnée », application de suivi pour assistante familiale
 
 > Ce document décrit le **produit**. Les conventions de code sont dans `CLAUDE.md`.
 > Les deux ne se mélangent pas.

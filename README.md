@@ -1,4 +1,4 @@
-# Cahier
+# Maisonnée
 
 Application de suivi pour assistante familiale. Capture d'observations à la voix,
 puis génération d'un brouillon de rapport à partir des notes d'une période.
@@ -32,8 +32,8 @@ docker compose exec web npm install <paquet>
 ## Image de production
 
 ```bash
-docker build -t cahier .
-docker run --rm -p 8080:80 cahier
+docker build -t maisonnee .
+docker run --rm -p 8080:80 maisonnee
 ```
 
 L'image finale ne contient que les fichiers statiques et Caddy : ni Node, ni sources,
