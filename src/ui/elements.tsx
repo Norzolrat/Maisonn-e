@@ -122,7 +122,7 @@ export function Carte({
 }) {
   return (
     <div
-      className="relative w-full rounded-lg bg-white/60 p-4 text-left transition"
+      className="relative w-full rounded-lg bg-carte/60 p-4 text-left transition"
       style={couleur ? { borderLeft: `6px solid ${couleur}` } : undefined}
     >
       {children}

@@ -10,6 +10,12 @@ import '@fontsource-variable/source-serif-4'
 import './index.css'
 import { App } from './App'
 import { amorcerDemonstration } from './db/seed'
+import { appliquerTheme, themeEnregistre } from './lib/theme'
+
+// Avant tout rendu : sinon l'application s'affiche un instant dans le mauvais
+// thème. Le mode « système » ne pose aucun attribut et reste géré par la CSS,
+// donc sans clignotement du tout.
+appliquerTheme(themeEnregistre())
 
 // Sans attendre : le seed ne s'exécute qu'en développement et sur base vide,
 // et l'interface se met à jour d'elle-même quand les données arrivent.

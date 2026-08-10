@@ -210,7 +210,7 @@ export function BlocDictee({
       {voieServeur ? (
         <>
           {transcription ? (
-            <p className="m-0 rounded-lg bg-white/60 p-3 text-sm text-gris" aria-live="polite">
+            <p className="m-0 rounded-lg bg-carte/60 p-3 text-sm text-gris" aria-live="polite">
               Transcription en cours…
             </p>
           ) : enEnregistrement ? (
@@ -239,7 +239,7 @@ export function BlocDictee({
 
       {/* Proposition d'installer le modèle local, quand elle a du sens. */}
       {etat === 'telechargeable' ? (
-        <div className="flex flex-col gap-2 rounded-lg bg-white/60 p-3">
+        <div className="flex flex-col gap-2 rounded-lg bg-carte/60 p-3">
           <p className="m-0 text-sm text-gris">
             Cet appareil peut aussi reconnaître le français sans réseau, une fois la voix
             téléchargée. Le téléchargement n’a lieu qu’une seule fois, et ensuite plus aucun son
@@ -254,7 +254,7 @@ export function BlocDictee({
       ) : null}
 
       {etat === 'telechargement' ? (
-        <p className="m-0 rounded-lg bg-white/60 p-3 text-sm text-gris">
+        <p className="m-0 rounded-lg bg-carte/60 p-3 text-sm text-gris">
           Téléchargement de la voix française en cours. Elle prendra le relais dès qu’elle sera
           prête.
         </p>
@@ -262,7 +262,7 @@ export function BlocDictee({
 
       {/* ── Voie 3 : micro du clavier ── */}
       {etat !== 'prete' && !voieServeur ? (
-        <p className="m-0 rounded-lg bg-white/60 p-3 text-sm text-gris">
+        <p className="m-0 rounded-lg bg-carte/60 p-3 text-sm text-gris">
           Appuyez sur le micro de votre clavier pour dicter. Le texte reste sur cet appareil.
         </p>
       ) : null}

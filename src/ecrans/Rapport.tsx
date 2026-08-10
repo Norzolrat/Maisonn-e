@@ -238,7 +238,7 @@ function ChoixPeriode(props: {
               value={props.debut}
               max={props.fin}
               onChange={(e) => props.setDebut(e.target.value)}
-              className="rounded-lg bg-white/60 px-3 ring-2 ring-encre/10"
+              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
             />
           </label>
           <label className="flex items-center gap-2 text-sm text-gris">
@@ -249,7 +249,7 @@ function ChoixPeriode(props: {
               min={props.debut}
               max={jourISO()}
               onChange={(e) => props.setFin(e.target.value)}
-              className="rounded-lg bg-white/60 px-3 ring-2 ring-encre/10"
+              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
             />
           </label>
         </div>
@@ -307,7 +307,7 @@ function ChoixPeriode(props: {
                 return (
                   <li key={note.id}>
                     <label
-                      className={`flex items-start gap-3 rounded-lg bg-white/60 p-3 ${
+                      className={`flex items-start gap-3 rounded-lg bg-carte/60 p-3 ${
                         horsCategorie ? 'opacity-40' : ''
                       }`}
                     >
@@ -366,7 +366,7 @@ function ApercuEnvoi(props: {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="rounded-lg bg-white/60 p-4">
+      <div className="rounded-lg bg-carte/60 p-4">
         <h2 className="m-0 mb-1 text-lg font-bold">Ce qui va être envoyé</h2>
         <p className="m-0 text-sm text-gris">
           Les identités ont été remplacées par des jetons. Rien d’autre ne sort de cet appareil,
@@ -391,7 +391,7 @@ function ApercuEnvoi(props: {
         </p>
       ) : null}
 
-      <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-white/60 p-4 text-xs whitespace-pre-wrap">
+      <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-carte/60 p-4 text-xs whitespace-pre-wrap">
         {apercuEnvoi(envoi.charge)}
       </pre>
 
@@ -440,7 +440,7 @@ function Relecture(props: {
           couleur={props.couleur}
           retour={props.onRetour}
         />
-        <p className="mb-4 rounded-lg bg-white/60 p-3 text-sm text-gris">
+        <p className="mb-4 rounded-lg bg-carte/60 p-3 text-sm text-gris">
           Vérifiez chaque affirmation contre les notes de droite. Ce texte est une base de travail :
           le rapport reste votre écrit.
         </p>
@@ -468,10 +468,10 @@ function Relecture(props: {
               value={props.contenu}
               onChange={(e) => props.onChange(e.target.value)}
               rows={28}
-              className="sans-impression w-full rounded-lg bg-white/60 p-4 ring-2 ring-encre/10 focus:ring-encre/40"
+              className="sans-impression w-full rounded-lg bg-carte/60 p-4 ring-2 ring-encre/10 focus:ring-encre/40"
             />
           ) : (
-            <article className="zone-impression rounded-lg bg-white/60 p-6">
+            <article className="zone-impression rounded-lg bg-carte/60 p-6">
               <p className="m-0 mb-4 font-bold text-alerte">{MENTION_BROUILLON}</p>
               <h2 className="m-0 text-2xl font-bold" style={{ fontFamily: 'var(--font-document)' }}>
                 Rapport de situation — {props.prenom}
@@ -492,7 +492,7 @@ function Relecture(props: {
             {[...props.notes]
               .sort((a, b) => a.date.localeCompare(b.date))
               .map((note) => (
-                <li key={note.id} className="rounded-lg bg-white/60 p-3">
+                <li key={note.id} className="rounded-lg bg-carte/60 p-3">
                   <p className="m-0 text-sm text-gris">
                     {formaterJour(note.date)} · {LIBELLE_CATEGORIE[note.categorie]}
                   </p>

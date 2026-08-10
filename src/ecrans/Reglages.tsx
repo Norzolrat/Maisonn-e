@@ -4,6 +4,7 @@ import { bd } from '../db/schema'
 import { supprimerEnfant } from '../db/depot'
 import { formulerAnciennete } from '../lib/dates'
 import { exporterSauvegarde, lireSauvegarde, restaurer } from '../lib/sauvegarde'
+import { appliquerTheme, themeEnregistre, THEMES, type Theme } from '../lib/theme'
 import { useNavigation } from '../etat/navigation'
 import { useSession } from '../etat/session'
 import { Bouton, Ecran, EnTete } from '../ui/elements'
@@ -19,6 +20,7 @@ export function Reglages() {
       <EnTete titre="Réglages" retour={retour} />
 
       <div className="flex flex-col gap-3">
+        <Apparence />
         <Synchronisation />
         <Sauvegarde />
         <SuppressionEnfant enfants={enfants ?? []} />
@@ -50,6 +52,43 @@ export function Reglages() {
         </BlocRepliable>
       </div>
     </Ecran>
+  )
+}
+
+function Apparence() {
+  const [theme, setTheme] = useState<Theme>(() => themeEnregistre())
+
+  return (
+    <BlocRepliable titre="Apparence" resume={THEMES.find((t) => t.valeur === theme)?.libelle}>
+      <p className="m-0 text-sm text-gris">
+        Le thème sombre reprend la même palette, éclaircie pour rester lisible : chaque
+        couleur d’enfant garde sa teinte et son rôle d’intercalaire.
+      </p>
+      <div role="radiogroup" aria-label="Thème" className="flex flex-wrap gap-2">
+        {THEMES.map((option) => (
+          <button
+            key={option.valeur}
+            type="button"
+            role="radio"
+            aria-checked={theme === option.valeur}
+            onClick={() => {
+              setTheme(option.valeur)
+              appliquerTheme(option.valeur)
+            }}
+            className={`rounded-lg px-4 text-left ring-2 transition ${
+              theme === option.valeur
+                ? 'bg-encre text-papier font-bold ring-encre'
+                : 'text-encre ring-encre/20'
+            }`}
+          >
+            {option.libelle}
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-sm text-gris">
+        {THEMES.find((t) => t.valeur === theme)?.description}
+      </p>
+    </BlocRepliable>
   )
 }
 
@@ -342,7 +381,7 @@ function ChampSecret({
         value={valeur}
         onChange={(e) => onChange(e.target.value)}
         autoComplete="off"
-        className="w-full rounded-lg bg-white/60 px-3 py-2 ring-2 ring-encre/10 focus:ring-encre/40"
+        className="w-full rounded-lg bg-carte/60 px-3 py-2 ring-2 ring-encre/10 focus:ring-encre/40"
       />
     </label>
   )

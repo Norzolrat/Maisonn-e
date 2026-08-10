@@ -565,3 +565,29 @@ describe('accessibilité (§8, phase 5)', () => {
     }
   })
 })
+
+describe('thème sombre', () => {
+  afterEach(() => {
+    localStorage.clear()
+    document.documentElement.removeAttribute('data-theme')
+  })
+
+  it('se choisit depuis les réglages et s’applique aussitôt', async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Réglages' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Apparence/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Sombre' }))
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
+  it('revient au réglage de l’appareil', async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Réglages' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Apparence/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Sombre' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Système' }))
+
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+  })
+})

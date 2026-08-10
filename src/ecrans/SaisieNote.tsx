@@ -197,7 +197,7 @@ export function SaisieNote({
               value={courant.date}
               max={aujourdhui}
               onChange={(e) => modifier({ ...courant, date: e.target.value })}
-              className="rounded-lg bg-white/60 px-3 ring-2 ring-encre/10"
+              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
               aria-label="Autre date"
             />
           </div>
@@ -228,7 +228,7 @@ export function SaisieNote({
           onChange={(e) => modifier({ ...courant, contenu: e.target.value })}
           placeholder="Ce que vous avez observé…"
           rows={12}
-          className="w-full rounded-lg bg-white/60 p-4 text-lg ring-2 ring-encre/10 transition focus:ring-encre/40"
+          className="w-full rounded-lg bg-carte/60 p-4 text-lg ring-2 ring-encre/10 transition focus:ring-encre/40"
         />
 
 

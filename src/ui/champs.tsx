@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 
 const CADRE =
-  'w-full rounded-lg bg-white/60 px-3 py-2 ring-2 ring-encre/10 transition focus:ring-encre/40'
+  'w-full rounded-lg bg-carte/60 px-3 py-2 ring-2 ring-encre/10 transition focus:ring-encre/40'
 
 function Etiquette({ pour, texte }: { pour: string; texte: string }) {
   return (
@@ -120,7 +120,7 @@ export function BlocRepliable({
   const [ouvert, setOuvert] = useState(ouvertParDefaut)
 
   return (
-    <section className="rounded-lg bg-white/40">
+    <section className="rounded-lg bg-carte/40">
       <button
         type="button"
         onClick={() => setOuvert((o) => !o)}

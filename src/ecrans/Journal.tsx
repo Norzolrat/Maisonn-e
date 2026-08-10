@@ -108,7 +108,7 @@ function LigneNote({
       aria-label={`Ouvrir la note : ${apercu(note.contenu, 60)}`}
     >
       <div
-        className="rounded-lg bg-white/60 p-3 transition"
+        className="rounded-lg bg-carte/60 p-3 transition"
         style={{ borderLeft: `4px solid ${couleur}` }}
       >
         <p className="m-0 mb-1 flex items-center gap-2 text-sm text-gris">

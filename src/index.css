@@ -16,6 +16,12 @@
      §7 place la lisibilité avant tout le reste. */
   --color-gris: #687284;
   --color-alerte: #8b5e34;
+  /* Fond des cartes. En thème clair il vaut du blanc, ce qui reproduit
+     exactement l'ancien `bg-white/60` ; en sombre il s'éclaircit au lieu de
+     rester blanc. Un `bg-white` en dur ne peut pas s'inverser. */
+  --color-carte: #ffffff;
+  /* Voile des fenêtres modales : sombre dans les deux thèmes, comme partout. */
+  --color-voile: #0b0f14;
 
   /* Les six couleurs d'enfant — l'intercalaire de classeur. Choisies pour rester
      nettement distinctes même côte à côte. */
@@ -40,6 +46,53 @@
 :root {
   /* Transitions : 150 ms sur les changements d'écran, rien d'autre. */
   --duree-transition: 150ms;
+  color-scheme: light;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Thème sombre. Le §7 ne définit qu'une palette claire : celle-ci en est la
+   transposition mesurée, pas une inversion mécanique. Chaque couleur atteint au
+   moins 4,5:1 sur le fond sombre — les six couleurs d'enfant comprises, sans
+   quoi l'intercalaire de classeur cesserait de se lire.
+
+   Trois états : sans choix explicite on suit le système ; un choix enregistré
+   pose `data-theme` et l'emporte dans les deux sens.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+  color-scheme: dark;
+  --color-papier: #171c23;
+  --color-encre: #e8eaed;
+  --color-gris: #7a8496;
+  --color-alerte: #b07742;
+  --color-carte: #29323e;
+  --color-voile: #000000;
+
+  --color-enfant-1: #3e917f;
+  --color-enfant-2: #a770aa;
+  --color-enfant-3: #c46a54;
+  --color-enfant-4: #6183c8;
+  --color-enfant-5: #9c8124;
+  --color-enfant-6: #64899a;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-papier: #171c23;
+  --color-encre: #e8eaed;
+  --color-gris: #7a8496;
+  --color-alerte: #b07742;
+  --color-carte: #29323e;
+  --color-voile: #000000;
+
+  --color-enfant-1: #3e917f;
+  --color-enfant-2: #a770aa;
+  --color-enfant-3: #c46a54;
+  --color-enfant-4: #6183c8;
+  --color-enfant-5: #9c8124;
+  --color-enfant-6: #64899a;
 }
 
 @layer base {
@@ -84,8 +137,18 @@
 /* Export PDF (§5.4) : l'impression du navigateur plutôt qu'une bibliothèque.
    Elle rend le Source Serif 4 comme à l'écran et fonctionne sur téléphone. */
 @media print {
+  /* Sans cela, un thème sombre imprimerait du texte clair sur du papier blanc :
+     une page vide. Les jetons sont ramenés à la palette claire du §7. */
+  :root {
+    color-scheme: light;
+    --color-papier: #ffffff;
+    --color-encre: #1c2a38;
+    --color-gris: #687284;
+    --color-carte: #ffffff;
+  }
   body {
     background: #fff;
+    color: #1c2a38;
   }
   .sans-impression {
     display: none !important;

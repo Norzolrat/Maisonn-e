@@ -171,7 +171,7 @@ function CaptureRapide({
       </div>
 
       {ouvert ? (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-encre/40 p-5">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
           <button
             type="button"
             aria-label="Fermer"
