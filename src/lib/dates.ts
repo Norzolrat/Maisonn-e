@@ -57,3 +57,34 @@ export function formulerAnciennete(iso: string, aujourdhui: Date = new Date()): 
   if (jours < 14) return 'la semaine dernière'
   return `il y a ${Math.floor(jours / 7)} semaines`
 }
+
+/**
+ * Heure de l'observation.
+ *
+ * Le §4 définit `date` comme « ISO, date de l'observation » : un horodatage
+ * complet (`2026-08-10T14:30`) reste conforme, et le modèle n'a pas à changer.
+ * Les notes écrites avant l'ajout de l'heure ne portent qu'un jour : tout ce qui
+ * suit accepte les deux formes, et le groupement par jour tronque de toute façon
+ * aux dix premiers caractères.
+ */
+
+/** `2026-08-10T14:30` → `2026-08-10`. */
+export function jourDe(iso: string): string {
+  return iso.slice(0, 10)
+}
+
+/** `2026-08-10T14:30` → `14:30`. Chaîne vide si la note ne porte pas d'heure. */
+export function heureDe(iso: string): string {
+  return iso.length >= 16 && iso[10] === 'T' ? iso.slice(11, 16) : ''
+}
+
+/** Recompose un horodatage. Sans heure, on garde un jour seul plutôt qu'un minuit trompeur. */
+export function combinerJourEtHeure(jour: string, heure: string): string {
+  const j = jourDe(jour)
+  return /^\d{2}:\d{2}$/.test(heure) ? `${j}T${heure}` : j
+}
+
+/** L'heure qu'il est, au format d'un champ `time`. */
+export function heureCourante(date: Date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}

@@ -114,62 +114,69 @@ function construireEnfants(): Enfant[] {
   ]
 }
 
-type Ebauche = [enfantId: string, jours: number, categorie: CategorieNote, contenu: string]
+type Ebauche = [
+  enfantId: string,
+  jours: number,
+  categorie: CategorieNote,
+  heure: string,
+  contenu: string,
+]
 
 function construireNotes(enfants: readonly Enfant[]): Note[] {
   // Les décalages en jours laissent volontairement des journées sans note :
   // le journal doit savoir ne rien afficher plutôt que meubler (§5.2).
   const ebauches: Ebauche[] = [
     // ── Lucas ───────────────────────────────────────────────────────────────
-    ['demo-lucas', 0, 'observation', "A mis la table sans qu'on le lui demande. L'a signalé deux fois."],
-    ['demo-lucas', 1, 'scolarite', 'Devoirs faits en 20 minutes, sans opposition. Lecture à voix haute plus fluide qu’en septembre.'],
-    ['demo-lucas', 3, 'famille', 'Visite médiatisée samedi 14 h – 17 h. Retour silencieux dans la voiture, a demandé son plat préféré au dîner.'],
-    ['demo-lucas', 4, 'sante', 'Rendez-vous CMP à 10 h. La psychologue propose de passer à un rendez-vous hebdomadaire jusqu’aux vacances.'],
-    ['demo-lucas', 6, 'activite', 'Entraînement de football. A joué gardien à sa demande, a tenu tout le match.'],
-    ['demo-lucas', 9, 'incident', "Refus d'aller se coucher, a claqué la porte de sa chambre. S'est calmé après dix minutes. Nous en avons reparlé le lendemain matin au petit-déjeuner."],
-    ['demo-lucas', 10, 'observation', 'A demandé de lui-même à parler de la visite de samedi. A dit qu’il aimerait la voir « plus souvent mais moins longtemps ».'],
-    ['demo-lucas', 13, 'scolarite', "Réunion avec l'enseignante. Progrès en lecture confirmés. Reste en difficulté sur les problèmes écrits."],
-    ['demo-lucas', 17, 'famille', 'Appel téléphonique de dix minutes. A raccroché en pleurant, s’est apaisé en jouant dehors.'],
-    ['demo-lucas', 21, 'sante', 'Contrôle chez le Dr Aubert. Taille et poids dans la courbe. Renouvellement de la trousse d’urgence.'],
-    ['demo-lucas', 26, 'activite', 'Sortie piscine avec le centre de loisirs. A accepté de mettre la tête sous l’eau pour la première fois.'],
-    ['demo-lucas', 31, 'observation', 'A rangé sa chambre seul après une seule demande. Trois semaines plus tôt cela demandait plusieurs rappels.'],
-    ['demo-lucas', 38, 'incident', 'Dispute avec un camarade à la récréation, signalée par l’école. Pas de coup porté. En a parlé le soir sans y être invité.'],
+    ['demo-lucas', 0, 'observation', '18:40', "A mis la table sans qu'on le lui demande. L'a signalé deux fois."],
+    ['demo-lucas', 1, 'scolarite', '17:15', 'Devoirs faits en 20 minutes, sans opposition. Lecture à voix haute plus fluide qu’en septembre.'],
+    ['demo-lucas', 3, 'famille', '17:10', 'Visite médiatisée samedi 14 h – 17 h. Retour silencieux dans la voiture, a demandé son plat préféré au dîner.'],
+    ['demo-lucas', 4, 'sante', '10:30', 'Rendez-vous CMP à 10 h. La psychologue propose de passer à un rendez-vous hebdomadaire jusqu’aux vacances.'],
+    ['demo-lucas', 6, 'activite', '18:00', 'Entraînement de football. A joué gardien à sa demande, a tenu tout le match.'],
+    ['demo-lucas', 9, 'incident', '20:45', "Refus d'aller se coucher, a claqué la porte de sa chambre. S'est calmé après dix minutes. Nous en avons reparlé le lendemain matin au petit-déjeuner."],
+    ['demo-lucas', 10, 'observation', '08:20', 'A demandé de lui-même à parler de la visite de samedi. A dit qu’il aimerait la voir « plus souvent mais moins longtemps ».'],
+    ['demo-lucas', 13, 'scolarite', '16:45', "Réunion avec l'enseignante. Progrès en lecture confirmés. Reste en difficulté sur les problèmes écrits."],
+    ['demo-lucas', 17, 'famille', '19:00', 'Appel téléphonique de dix minutes. A raccroché en pleurant, s’est apaisé en jouant dehors.'],
+    ['demo-lucas', 21, 'sante', '11:15', 'Contrôle chez le Dr Aubert. Taille et poids dans la courbe. Renouvellement de la trousse d’urgence.'],
+    ['demo-lucas', 26, 'activite', '15:30', 'Sortie piscine avec le centre de loisirs. A accepté de mettre la tête sous l’eau pour la première fois.'],
+    ['demo-lucas', 31, 'observation', '10:00', 'A rangé sa chambre seul après une seule demande. Trois semaines plus tôt cela demandait plusieurs rappels.'],
+    ['demo-lucas', 38, 'incident', '16:30', 'Dispute avec un camarade à la récréation, signalée par l’école. Pas de coup porté. En a parlé le soir sans y être invité.'],
 
     // ── Inès ────────────────────────────────────────────────────────────────
-    ['demo-ines', 0, 'scolarite', 'Contrôle de mathématiques rendu : 14/20. A dit être déçue, visait 16.'],
-    ['demo-ines', 2, 'observation', 'A préparé le dîner pour tout le monde. A demandé qu’on goûte avant de servir.'],
-    ['demo-ines', 5, 'famille', 'Retour du domicile familial dimanche soir. Fatiguée, peu bavarde, a préféré monter tôt.'],
-    ['demo-ines', 7, 'sante', 'Séance d’orthophonie. La praticienne signale une nette amélioration de la lecture à voix haute.'],
-    ['demo-ines', 11, 'activite', 'Cours de danse. Prépare le spectacle de fin d’année, a montré la chorégraphie au salon.'],
-    ['demo-ines', 14, 'scolarite', "Bulletin du trimestre. Moyenne générale en hausse. L'AESH note qu'elle sollicite moins d'aide qu'au premier trimestre."],
-    ['demo-ines', 19, 'observation', 'A évoqué son avenir : voudrait « travailler avec les enfants ». Première fois qu’elle en parle spontanément.'],
-    ['demo-ines', 24, 'famille', 'Retour du domicile familial. A raconté son week-end de bonne humeur pendant tout le trajet.'],
-    ['demo-ines', 29, 'sante', 'Maux de tête en fin de journée, deux jours de suite. À surveiller. Écran limité le soir.'],
-    ['demo-ines', 35, 'activite', 'A emprunté trois romans à la médiathèque. En a terminé un dans la soirée.'],
+    ['demo-ines', 0, 'scolarite', '17:50', 'Contrôle de mathématiques rendu : 14/20. A dit être déçue, visait 16.'],
+    ['demo-ines', 2, 'observation', '19:20', 'A préparé le dîner pour tout le monde. A demandé qu’on goûte avant de servir.'],
+    ['demo-ines', 5, 'famille', '20:10', 'Retour du domicile familial dimanche soir. Fatiguée, peu bavarde, a préféré monter tôt.'],
+    ['demo-ines', 7, 'sante', '14:00', 'Séance d’orthophonie. La praticienne signale une nette amélioration de la lecture à voix haute.'],
+    ['demo-ines', 11, 'activite', '18:30', 'Cours de danse. Prépare le spectacle de fin d’année, a montré la chorégraphie au salon.'],
+    ['demo-ines', 14, 'scolarite', '17:00', "Bulletin du trimestre. Moyenne générale en hausse. L'AESH note qu'elle sollicite moins d'aide qu'au premier trimestre."],
+    ['demo-ines', 19, 'observation', '21:00', 'A évoqué son avenir : voudrait « travailler avec les enfants ». Première fois qu’elle en parle spontanément.'],
+    ['demo-ines', 24, 'famille', '19:40', 'Retour du domicile familial. A raconté son week-end de bonne humeur pendant tout le trajet.'],
+    ['demo-ines', 29, 'sante', '20:30', 'Maux de tête en fin de journée, deux jours de suite. À surveiller. Écran limité le soir.'],
+    ['demo-ines', 35, 'activite', '16:15', 'A emprunté trois romans à la médiathèque. En a terminé un dans la soirée.'],
 
     // ── Noah ────────────────────────────────────────────────────────────────
-    ['demo-noah', 0, 'observation', 'A appelé par son prénom pour la première fois. Est venu chercher un câlin au réveil.'],
-    ['demo-noah', 1, 'sante', 'Réveil à 2 h et à 4 h. S’est rendormi dans les bras. Quatrième nuit de suite.'],
-    ['demo-noah', 2, 'activite', 'A joué vingt minutes avec les voitures, seul, sans chercher un adulte du regard.'],
-    ['demo-noah', 5, 'scolarite', 'Rentrée en moyenne section. Est resté accroché au portail dix minutes. L’enseignante rappelle en fin de matinée : journée sans pleurs.'],
-    ['demo-noah', 8, 'observation', 'A mangé un repas complet pour la première fois depuis son arrivée.'],
-    ['demo-noah', 12, 'sante', 'Une seule nuit sans réveil. À confirmer.'],
-    ['demo-noah', 16, 'famille', 'Aucune visite programmée à ce jour. Demande où est sa maman, plusieurs fois dans la journée.'],
-    ['demo-noah', 20, 'observation', 'Se dirige vers la cuisine au réveil sans hésiter. Les repères du quotidien semblent installés.'],
+    ['demo-noah', 0, 'observation', '07:30', 'A appelé par son prénom pour la première fois. Est venu chercher un câlin au réveil.'],
+    ['demo-noah', 1, 'sante', '04:10', 'Réveil à 2 h et à 4 h. S’est rendormi dans les bras. Quatrième nuit de suite.'],
+    ['demo-noah', 2, 'activite', '16:00', 'A joué vingt minutes avec les voitures, seul, sans chercher un adulte du regard.'],
+    ['demo-noah', 5, 'scolarite', '08:45', 'Rentrée en moyenne section. Est resté accroché au portail dix minutes. L’enseignante rappelle en fin de matinée : journée sans pleurs.'],
+    ['demo-noah', 8, 'observation', '12:30', 'A mangé un repas complet pour la première fois depuis son arrivée.'],
+    ['demo-noah', 12, 'sante', '07:00', 'Une seule nuit sans réveil. À confirmer.'],
+    ['demo-noah', 16, 'famille', '15:45', 'Aucune visite programmée à ce jour. Demande où est sa maman, plusieurs fois dans la journée.'],
+    ['demo-noah', 20, 'observation', '07:15', 'Se dirige vers la cuisine au réveil sans hésiter. Les repères du quotidien semblent installés.'],
   ]
 
   const idsConnus = new Set(enfants.map((e) => e.id))
 
-  return ebauches.map(([enfantId, jours, categorie, contenu]) => {
+  return ebauches.map(([enfantId, jours, categorie, heure, contenu]) => {
     if (!idsConnus.has(enfantId)) {
       throw new Error(`Note de démonstration rattachée à un enfant inconnu : ${enfantId}`)
     }
-    const date = ilYAJours(jours)
+    const jour = ilYAJours(jours)
+    const date = `${jour}T${heure}`
     return {
       id: `demo-${enfantId}-${jours}-${categorie}`,
       enfantId,
       date,
-      creeLe: new Date(`${date}T19:30:00`).toISOString(),
+      creeLe: new Date(`${jour}T19:30:00`).toISOString(),
       categorie,
       contenu,
       source: 'clavier',

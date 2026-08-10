@@ -9,8 +9,9 @@ export type JourneeDeNotes = {
  * Notes groupées par jour, du plus récent au plus ancien (§5.2).
  *
  * Un jour sans note n'apparaît tout simplement pas : le journal ne meuble pas.
- * À l'intérieur d'une journée, la note saisie en dernier passe en premier — c'est
- * l'ordre dans lequel on relit ce qu'on vient d'écrire.
+ * À l'intérieur d'une journée, l'observation la plus tardive passe en premier ;
+ * à heure égale — ou sur les notes antérieures à l'ajout de l'heure — c'est la
+ * date de saisie qui départage.
  */
 export function grouperParJour(notes: readonly Note[]): JourneeDeNotes[] {
   const parJour = new Map<string, Note[]>()
@@ -26,7 +27,9 @@ export function grouperParJour(notes: readonly Note[]): JourneeDeNotes[] {
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([date, duJour]) => ({
       date,
-      notes: [...duJour].sort((x, y) => y.creeLe.localeCompare(x.creeLe)),
+      notes: [...duJour].sort(
+        (x, y) => y.date.localeCompare(x.date) || y.creeLe.localeCompare(x.creeLe),
+      ),
     }))
 }
 

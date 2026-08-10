@@ -11,7 +11,7 @@ import {
   moisDe,
   semainesDuMois,
 } from '../lib/calendrier'
-import { formaterJour, jourISO } from '../lib/dates'
+import { formaterJour, heureDe, jourISO } from '../lib/dates'
 import { apercu, filtrerParCategories, grouperParJour } from '../lib/notes'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, EcranVide } from '../ui/elements'
@@ -198,7 +198,9 @@ function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: Categorie
   const compte = compterParJour(retenues)
   const aujourdhui = jourISO()
   const duJour = jourChoisi
-    ? retenues.filter((n) => n.date.slice(0, 10) === jourChoisi).sort((a, b) => b.creeLe.localeCompare(a.creeLe))
+    ? retenues
+        .filter((n) => n.date.slice(0, 10) === jourChoisi)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.creeLe.localeCompare(a.creeLe))
     : []
 
   return (
@@ -405,6 +407,12 @@ function LigneNote({
         style={{ borderLeft: `4px solid ${couleur}` }}
       >
         <p className="m-0 mb-1 flex items-center gap-2 text-sm text-gris">
+          {/* Les notes antérieures à l'ajout de l'heure n'en portent pas : on
+              n'invente pas un minuit qui laisserait croire à une observation
+              nocturne. */}
+          {heureDe(note.date) ? (
+            <span className="font-bold text-encre">{heureDe(note.date)}</span>
+          ) : null}
           <span>{LIBELLE_CATEGORIE[note.categorie]}</span>
           {note.brouillon ? (
             // Une note dictée reste marquée jusqu'à relecture (§6.2).

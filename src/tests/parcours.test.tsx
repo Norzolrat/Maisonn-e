@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App } from '../App'
 import { bd } from '../db/schema'
 import { amorcerDemonstration } from '../db/seed'
-import { formaterJour, jourISO } from '../lib/dates'
+import { formaterJour, heureDe, jourDe, jourISO } from '../lib/dates'
 import { decalerMois, formaterMois, moisDe } from '../lib/calendrier'
 
 /**
@@ -96,7 +96,9 @@ describe('écrire une note', () => {
       n.contenu.startsWith('A rangé son vélo'),
     )
     expect(enregistree?.enfantId).toBe('demo-lucas')
-    expect(enregistree?.date).toBe(jourISO())
+    // La note est horodatée : le jour reste celui d'aujourd'hui, l'heure s'ajoute.
+    expect(jourDe(enregistree?.date ?? '')).toBe(jourISO())
+    expect(heureDe(enregistree?.date ?? '')).toMatch(/^\d{2}:\d{2}$/)
     // Valeur par défaut du §4 : jamais un formulaire obligatoire.
     expect(enregistree?.categorie).toBe('observation')
     expect(enregistree?.source).toBe('clavier')
@@ -688,5 +690,70 @@ describe('journal en calendrier', () => {
 
     // La note du jour est une observation : filtrée sur « incident », le jour est vide.
     expect(await screen.findByText(/Aucune note ce jour-là/)).toBeDefined()
+  })
+})
+
+describe('horodatage des notes', () => {
+  async function ouvrirLaSaisie() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire' }))
+    return screen.findByLabelText(/Heure de l’observation|Heure de l'observation/)
+  }
+
+  it('pré-remplit l’heure à l’ouverture', async () => {
+    const champ = (await ouvrirLaSaisie()) as HTMLInputElement
+
+    // Presque toujours la bonne heure : on écrit sur le vif.
+    expect(champ.value).toMatch(/^\d{2}:\d{2}$/)
+  })
+
+  it('enregistre l’heure choisie avec la note', async () => {
+    const champ = await ouvrirLaSaisie()
+    fireEvent.change(champ, { target: { value: '07:15' } })
+
+    const zone = screen.getByPlaceholderText(/Ce que vous avez observé/)
+    fireEvent.change(zone, { target: { value: 'Réveil difficile.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la note' }))
+
+    await screen.findByRole('button', { name: /Ouvrir la note : Réveil difficile/ })
+    const note = (await bd.notes.toArray()).find((n) => n.contenu === 'Réveil difficile.')
+    expect(note?.date).toBe(`${jourISO()}T07:15`)
+  })
+
+  it('garde l’heure quand on change de jour', async () => {
+    const champ = await ouvrirLaSaisie()
+    fireEvent.change(champ, { target: { value: '07:15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hier' }))
+
+    expect((champ as HTMLInputElement).value).toBe('07:15')
+  })
+
+  it('affiche l’heure dans le journal', async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+
+    // La note de démonstration du jour est posée à 18:40.
+    expect(await screen.findByText('18:40')).toBeDefined()
+  })
+
+  it('classe la journée de l’observation la plus tardive à la plus ancienne', async () => {
+    // Deux notes le même jour : c'est l'heure d'observation qui ordonne, pas
+    // l'ordre de saisie.
+    await bd.notes.bulkAdd([
+      { id: 'matin', enfantId: 'demo-noah', date: `${jourISO()}T08:00`, creeLe: '2026-01-01T00:00:00.000Z',
+        categorie: 'observation', contenu: 'Note du matin.', source: 'clavier', brouillon: false },
+      { id: 'soir', enfantId: 'demo-noah', date: `${jourISO()}T20:00`, creeLe: '2020-01-01T00:00:00.000Z',
+        categorie: 'observation', contenu: 'Note du soir.', source: 'clavier', brouillon: false },
+    ])
+
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Noah/ }))
+    await screen.findByText('Note du soir.')
+
+    const textes = screen.getAllByRole('button', { name: /Ouvrir la note/ }).map((b) => b.getAttribute('aria-label'))
+    const soir = textes.findIndex((t) => t?.includes('Note du soir'))
+    const matin = textes.findIndex((t) => t?.includes('Note du matin'))
+    expect(soir).toBeLessThan(matin)
   })
 })

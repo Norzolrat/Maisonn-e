@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { age, formulerAnciennete, ilYAJours, joursDepuis, jourISO } from './dates'
+import {
+  age,
+  combinerJourEtHeure,
+  formulerAnciennete,
+  heureCourante,
+  heureDe,
+  ilYAJours,
+  jourDe,
+  joursDepuis,
+  jourISO,
+} from './dates'
 
 describe('jourISO', () => {
   it("rend la date locale au format AAAA-MM-JJ, sans décalage d'un jour", () => {
@@ -55,5 +65,34 @@ describe('formulerAnciennete', () => {
     expect(ilYA(3)).toBe('il y a 3 jours')
     expect(ilYA(9)).toBe('la semaine dernière')
     expect(ilYA(21)).toBe('il y a 3 semaines')
+  })
+})
+
+describe('heure de l’observation', () => {
+  it('sépare le jour et l’heure d’un horodatage', () => {
+    expect(jourDe('2026-08-10T14:30')).toBe('2026-08-10')
+    expect(heureDe('2026-08-10T14:30')).toBe('14:30')
+  })
+
+  it('accepte les notes écrites avant l’ajout de l’heure', () => {
+    // Elles ne portent qu'un jour : rien ne doit se casser, ni inventer minuit.
+    expect(jourDe('2026-08-10')).toBe('2026-08-10')
+    expect(heureDe('2026-08-10')).toBe('')
+  })
+
+  it('recompose un horodatage, et n’en invente pas', () => {
+    expect(combinerJourEtHeure('2026-08-10', '14:30')).toBe('2026-08-10T14:30')
+    expect(combinerJourEtHeure('2026-08-10', '')).toBe('2026-08-10')
+    expect(combinerJourEtHeure('2026-08-10T09:00', '14:30')).toBe('2026-08-10T14:30')
+    expect(combinerJourEtHeure('2026-08-10', 'n’importe quoi')).toBe('2026-08-10')
+  })
+
+  it('lit l’heure courante au format d’un champ time', () => {
+    expect(heureCourante(new Date(2026, 7, 10, 9, 5))).toBe('09:05')
+    expect(heureCourante(new Date(2026, 7, 10, 21, 45))).toBe('21:45')
+  })
+
+  it('garde le groupement par jour insensible à la présence d’une heure', () => {
+    expect(jourDe('2026-08-10T23:59')).toBe(jourDe('2026-08-10'))
   })
 })

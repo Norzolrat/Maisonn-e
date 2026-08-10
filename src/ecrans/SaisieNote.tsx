@@ -3,7 +3,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import { enregistrerNote, modifierNote, supprimerNote } from '../db/depot'
 import type { CategorieNote, Note } from '../db/types'
-import { formaterJour, ilYAJours, jourISO } from '../lib/dates'
+import {
+  combinerJourEtHeure,
+  formaterJour,
+  heureCourante,
+  heureDe,
+  ilYAJours,
+  jourDe,
+  jourISO,
+} from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, Ecran, EnTete } from '../ui/elements'
 import { PastillesCategorie } from '../ui/PastillesCategorie'
@@ -65,7 +73,15 @@ export function SaisieNote({
       const reprise = await bd.reglages.get(cleBrouillon(enfantId))
       if (annule) return
       const valeur = reprise?.valeur as Saisie | undefined
-      setSaisie(valeur ?? { date: jourISO(), categorie: 'observation', contenu: '' })
+      setSaisie(
+        valeur ?? {
+          // Horodatée à l'instant de l'ouverture : c'est presque toujours la bonne
+          // heure, et elle reste modifiable pour une observation plus ancienne.
+          date: combinerJourEtHeure(jourISO(), heureCourante()),
+          categorie: 'observation',
+          contenu: '',
+        },
+      )
     })()
 
     return () => {
@@ -168,6 +184,11 @@ export function SaisieNote({
 
   const aujourdhui = jourISO()
   const hier = ilYAJours(1)
+  const jour = jourDe(courant.date)
+  const heure = heureDe(courant.date)
+  // Changer de jour ne doit pas effacer l'heure déjà posée.
+  const changerJour = (nouveau: string) =>
+    modifier({ ...courant, date: combinerJourEtHeure(nouveau, heure) })
 
   return (
     <Ecran>
@@ -184,26 +205,29 @@ export function SaisieNote({
           <div className="flex flex-wrap items-center gap-2">
             <ChoixJour
               libelle="Aujourd'hui"
-              actif={courant.date === aujourdhui}
-              onClick={() => modifier({ ...courant, date: aujourdhui })}
+              actif={jour === aujourdhui}
+              onClick={() => changerJour(aujourdhui)}
             />
-            <ChoixJour
-              libelle="Hier"
-              actif={courant.date === hier}
-              onClick={() => modifier({ ...courant, date: hier })}
-            />
+            <ChoixJour libelle="Hier" actif={jour === hier} onClick={() => changerJour(hier)} />
             <input
               type="date"
-              value={courant.date}
+              value={jour}
               max={aujourdhui}
-              onChange={(e) => modifier({ ...courant, date: e.target.value })}
+              onChange={(e) => changerJour(e.target.value)}
               className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
               aria-label="Autre date"
             />
+            <input
+              type="time"
+              value={heure}
+              onChange={(e) => modifier({ ...courant, date: combinerJourEtHeure(jour, e.target.value) })}
+              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+              aria-label="Heure de l'observation"
+            />
           </div>
-          {courant.date !== aujourdhui && courant.date !== hier ? (
+          {jour !== aujourdhui && jour !== hier ? (
             <p className="mt-2 mb-0 text-sm text-gris first-letter:uppercase">
-              {formaterJour(courant.date)}
+              {formaterJour(jour)}
             </p>
           ) : null}
         </div>
