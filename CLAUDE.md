@@ -123,6 +123,12 @@ demande de faire défiler pour atteindre un bouton est un défaut, pas un détai
   opaque et l'écran réserve sa hauteur, sinon le contenu se lit à travers les boutons ;
 - une liste qui peut s'allonger défile **dans son propre cadre** (`max-h-[45vh] overflow-y-auto`),
   pas en poussant la page ;
+- une rangée de champs annoncée « sur une ligne » doit le rester : `flex` sans `flex-wrap`,
+  `flex-1` sur chaque champ pour qu'ils fassent la même largeur, et `min-w-0` pour lever le
+  `min-width: auto` des éléments flex — sans lui, un `<input type="date">` refuse de
+  rétrécir sous sa taille naturelle et passe à la ligne, en désalignant la rangée ;
+- garder les champs de saisie à la taille de police du corps. En dessous de 16 px, Safari
+  zoome à la prise de focus et l'écran saute ;
 - un détail qui s'ouvre sous une grille — le jour d'un calendrier — la chasse hors de l'écran :
   il s'ouvre en modale ;
 - avant d'ajouter un raccourci ou un filtre, vérifier qu'il fait gagner plus qu'il ne coûte en

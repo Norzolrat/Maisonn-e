@@ -48,6 +48,18 @@ export function formaterJour(iso: string): string {
   return FORMAT_JOUR.format(new Date(`${iso.slice(0, 10)}T12:00:00`))
 }
 
+const FORMAT_JOUR_SEMAINE = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' })
+
+/**
+ * « mardi » — le seul mot qu'un sélecteur de date n'affiche pas.
+ *
+ * Rappeler la date entière à côté d'un champ qui la montre déjà prenait de la
+ * largeur pour rien, et faisait passer la saisie sur deux lignes.
+ */
+export function jourDeSemaine(iso: string): string {
+  return FORMAT_JOUR_SEMAINE.format(new Date(`${iso.slice(0, 10)}T12:00:00`))
+}
+
 /** Formulation relative courte, pour la date de dernière note sur une carte (§5.1). */
 export function formulerAnciennete(iso: string, aujourdhui: Date = new Date()): string {
   const jours = joursDepuis(iso, aujourdhui)

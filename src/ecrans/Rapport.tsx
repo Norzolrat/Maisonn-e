@@ -279,27 +279,30 @@ function ChoixPeriode(props: {
 }) {
   return (
     <div className="flex flex-col gap-4">
-      {/* Une seule ligne : les raccourcis de période en occupaient une deuxième
-          pour trois valeurs que les deux champs de date donnent directement. */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-gris">
-        <label className="flex items-center gap-2">
-          Du
+      {/* Une seule ligne, et qui le reste : les deux champs se partagent la
+          largeur en parts égales — d'où `flex-1` sur les étiquettes, qui les
+          aligne, et `min-w-0` qui les autorise à rétrécir plutôt qu'à passer à
+          la ligne. Les raccourcis de période occupaient une ligne de plus pour
+          trois valeurs que ces champs donnent directement. */}
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span className="shrink-0 text-sm text-gris">Du</span>
           <input
             type="date"
             value={props.debut}
             max={props.fin}
             onChange={(e) => props.setDebut(e.target.value)}
-            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            className="w-full min-w-0 rounded-lg bg-carte/60 px-2 ring-2 ring-encre/10"
           />
         </label>
-        <label className="flex items-center gap-2">
-          au
+        <label className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span className="shrink-0 text-sm text-gris">au</span>
           <input
             type="date"
             value={props.fin}
             min={props.debut}
             onChange={(e) => props.setFin(e.target.value)}
-            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            className="w-full min-w-0 rounded-lg bg-carte/60 px-2 ring-2 ring-encre/10"
           />
         </label>
       </div>

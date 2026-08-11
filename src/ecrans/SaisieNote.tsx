@@ -5,10 +5,10 @@ import { enregistrerNote, modifierNote, supprimerNote } from '../db/depot'
 import type { CategorieNote, Note } from '../db/types'
 import {
   combinerJourEtHeure,
-  formaterJour,
   heureCourante,
   heureDe,
   jourDe,
+  jourDeSemaine,
   jourISO,
 } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
@@ -227,26 +227,30 @@ export function SaisieNote({
       />
 
       <div className="flex flex-col gap-4">
-        {/* Quand : une seule ligne, date et heure. Les raccourcis « Aujourd'hui »
-            et « Hier » en prenaient une deuxième pour deux valeurs que le sélecteur
-            de date donne déjà. */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Quand : une seule ligne, et qui le reste. Les champs se partagent la
+            largeur au lieu de passer à la ligne dès qu'elle manque — `min-w-0`
+            est ce qui les autorise à rétrécir sous leur taille naturelle. Seul
+            le jour de la semaine accompagne : le reste de la date est déjà lu
+            dans le champ juste à côté. */}
+        <div className="flex items-center gap-2">
           <input
             type="date"
             value={jour}
             max={aujourdhui}
             onChange={(e) => changerJour(e.target.value)}
-            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            className="min-w-0 flex-1 rounded-lg bg-carte/60 px-2 ring-2 ring-encre/10"
             aria-label="Date de l'observation"
           />
           <input
             type="time"
             value={heure}
             onChange={(e) => modifier({ ...courant, date: combinerJourEtHeure(jour, e.target.value) })}
-            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            className="min-w-0 flex-1 rounded-lg bg-carte/60 px-2 ring-2 ring-encre/10"
             aria-label="Heure de l'observation"
           />
-          <span className="text-sm text-gris first-letter:uppercase">{formaterJour(jour)}</span>
+          <span className="shrink-0 text-sm text-gris first-letter:uppercase">
+            {jourDeSemaine(jour)}
+          </span>
         </div>
 
         <BlocDictee

@@ -7,6 +7,7 @@ import {
   heureDe,
   ilYAJours,
   jourDe,
+  jourDeSemaine,
   joursDepuis,
   jourISO,
 } from './dates'
@@ -94,5 +95,16 @@ describe('heure de l’observation', () => {
 
   it('garde le groupement par jour insensible à la présence d’une heure', () => {
     expect(jourDe('2026-08-10T23:59')).toBe(jourDe('2026-08-10'))
+  })
+})
+
+describe('jourDeSemaine', () => {
+  it('rend le seul mot que le sélecteur de date n’affiche pas', () => {
+    expect(jourDeSemaine('2026-08-11')).toBe('mardi')
+    expect(jourDeSemaine('2026-08-16')).toBe('dimanche')
+  })
+
+  it('ignore une heure accolée, comme le reste du module', () => {
+    expect(jourDeSemaine('2026-08-11T23:59')).toBe('mardi')
   })
 })
