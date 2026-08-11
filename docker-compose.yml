@@ -69,6 +69,15 @@ services:
     command: run --allow-net --allow-env --allow-read main.ts
     volumes:
       - ./api:/app:ro
+      # Le module lu par les deux côtés. Il est **hors** de `api/` à dessein : le
+      # proxy de développement envoie tout `/api` vers ce service, et le client
+      # ne pourrait donc pas charger un fichier qui y vivrait.
+      #
+      # Monté en frère de `/app` et non dedans : `/app` est en lecture seule, et
+      # Docker ne peut pas y créer le point de montage. `../partage/consigne.ts`
+      # depuis `main.ts` désigne alors le même fichier dans le conteneur et sur
+      # la machine, ce qui garde `deno check` utilisable des deux côtés.
+      - ./partage:/partage:ro
       # Cache des dépendances npm de Deno, hors du dossier monté.
       - cache_deno:/deno-dir
     environment:

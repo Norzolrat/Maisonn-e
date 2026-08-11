@@ -26,7 +26,8 @@ import {
   type Enveloppe,
 } from './donnees.ts'
 // Consigne et message vivent à part : le client les importe aussi, pour montrer
-// le prompt exact avant l'envoi (§6.3). Voir l'en-tête de `consigne.ts`.
+// le prompt exact avant l'envoi (§6.3). Compose monte `partage/` à côté de
+// `/app` — voir l'en-tête de `consigne.ts`.
 import {
   CATEGORIES,
   composerMessage,
@@ -35,7 +36,7 @@ import {
   type DemandeRapport,
   type GroupeMasque,
   type NoteMasquee,
-} from './consigne.ts'
+} from '../partage/consigne.ts'
 
 /**
  * Passerelle OmniRoute, compatible OpenAI (`POST /v1/chat/completions`).

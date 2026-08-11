@@ -1,5 +1,5 @@
 import type { CategorieNote, Enfant, Note } from '../db/types'
-import { composerMessage, CONSIGNE } from '../../api/consigne.ts'
+import { composerMessage, CONSIGNE } from '../../partage/consigne.ts'
 import { age } from './dates'
 import {
   demasquer,

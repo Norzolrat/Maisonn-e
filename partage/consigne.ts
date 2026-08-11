@@ -10,6 +10,12 @@
  *
  * Il ne dépend donc ni de Deno, ni du navigateur, ni d'un paquet : uniquement
  * du TypeScript que les deux savent lire.
+ *
+ * Il vit **hors de `api/`**, et ce n'est pas un détail de rangement : le proxy de
+ * développement envoie tout `/api` vers le service Deno. Placé là, le client
+ * demandait `/api/consigne.ts`, recevait le 404 du service, et l'application ne
+ * démarrait plus — sans que ni les tests ni le build ne s'en aperçoivent.
+ * Compose monte ce dossier dans le conteneur `api`.
  */
 
 export const CATEGORIES = [

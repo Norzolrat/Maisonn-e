@@ -242,7 +242,7 @@ Remplacements, avant envoi :
 
 Le remplacement inverse s'applique **localement** sur la réponse reçue. Écrire un test qui échoue si un prénom d'enfant apparaît dans le corps de requête sortant.
 
-**Consigne et message ont une seule source.** `api/consigne.ts` est importé par le service `api`, qui compose l'appel, **et** par le client, qui affiche le prompt avant l'envoi. Recopier la consigne côté écran l'aurait laissée diverger du texte réellement transmis, et un aperçu qui ment est pire que pas d'aperçu.
+**Consigne et message ont une seule source.** `partage/consigne.ts` est importé par le service `api`, qui compose l'appel, **et** par le client, qui affiche le prompt avant l'envoi. Recopier la consigne côté écran l'aurait laissée diverger du texte réellement transmis, et un aperçu qui ment est pire que pas d'aperçu.
 
 **Limite à assumer et à afficher.** Le module ne masque que les valeurs qu'il connaît. Un prénom de frère, un nom de voisin ou un lieu-dit écrits en texte libre dans une note passeront. D'où deux garde-fous : la liste de termes libres par enfant, et l'écran d'aperçu du §5.4 qui montre la charge utile réelle avant l'envoi.
 

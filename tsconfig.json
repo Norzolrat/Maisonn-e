@@ -28,5 +28,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "api/consigne.ts", "vite.config.ts"]
+  "include": ["src", "partage", "vite.config.ts"]
 }

@@ -65,15 +65,22 @@ src/
   ecrans/      un dossier par écran du §5
   etat/        React Context et hooks
 api/           le service Deno
-  consigne.ts  lu par les deux côtés — voir ci-dessous
+partage/       lu par les deux côtés — voir ci-dessous
 ```
 
-`api/consigne.ts` est le seul fichier importé à la fois par le service Deno et par le
-client. Il porte la consigne système et la composition du message : le §6.3 impose que
-l'écran d'aperçu montre le prompt réel, et deux copies auraient divergé. Il ne dépend donc
-ni de Deno, ni du navigateur, ni d'un paquet — Deno exigeant l'extension explicite à
-l'import, `allowImportingTsExtensions` est activé côté client. Ne rien y ajouter qui ne
-soit lisible des deux côtés.
+`partage/` est le seul dossier importé à la fois par le service Deno et par le client. Il
+porte aujourd'hui `consigne.ts` : la consigne système et la composition du message, parce
+que le §6.3 impose que l'écran d'aperçu montre le prompt réel et que deux copies auraient
+divergé. Rien n'y entre qui ne soit lisible des deux côtés : ni Deno, ni navigateur, ni
+paquet. Deno exigeant l'extension explicite à l'import, `allowImportingTsExtensions` est
+activé côté client, et Compose monte le dossier à côté de `/app` dans le conteneur `api`.
+
+**Il est hors de `api/`, et ce n'est pas du rangement.** `server.proxy` détourne tout `/api`
+vers le service Deno. Un fichier de `api/` importé par le client reçoit l'URL `/api/…`, part
+au proxy et revient en 404 : le graphe de modules casse et l'application n'affiche plus
+qu'une page blanche. Ni `vitest`, qui résout depuis le disque, ni `vite build`, qui
+empaquette sans proxy, ne le voient — c'est arrivé, et `src/tests/imports.test.ts` est là
+pour que cela ne recommence pas.
 
 Une fonction pure va dans `lib/` et se teste sans monter de composant. Le pseudonymiseur
 (§6.3) et la crypto (§6.1) sont les deux modules où cette règle n'admet pas d'exception :
