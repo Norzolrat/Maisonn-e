@@ -289,6 +289,7 @@ L'application se consulte dans une cuisine, entre deux gestes, souvent d'une mai
 - **Ne pas redessiner ce que la plateforme offre.** Le bouton « Retour » en tête d'écran prenait une ligne sur chaque écran pour doubler le geste de retour du système. Il ne s'affiche plus sur un appareil tactile, où ce geste existe — Android comme iOS en navigateur. Il reste sur ordinateur, où rien ne le remplace, en particulier en application installée. La règle porte sur le **pointeur** et non sur la largeur : une fenêtre étroite sur ordinateur n'a pas plus de geste de retour qu'une large, et brancher une souris sur une tablette fait réapparaître le bouton.
 
   Une exception, traitée en JavaScript parce que la CSS ne peut pas la voir : une application **installée depuis Safari** tourne sans barre d'outils *et* sans geste de retour. Le bouton y reste, sans quoi ses écrans seraient sans issue.
+- **Un retour au tableau de bord en haut à droite**, sur tous les écrans sauf lui-même. Le retour du système remonte d'un cran : depuis une note, revenir au point de départ demandait autant de gestes qu'on en avait faits pour y arriver. Il porte le nom de l'application plutôt que « Accueil », déjà pris par le type d'accueil et les enfants accueillis.
 
 Vocabulaire de l'interface, à tenir partout : *note*, *journal*, *fiche*, *rapport*, *dicter*, *écrire*. Jamais *entrée*, *enregistrement*, *item*, *log*.
 

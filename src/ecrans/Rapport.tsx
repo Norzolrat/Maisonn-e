@@ -105,7 +105,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   if (enfant === null) {
     return (
       <Ecran>
-        <EnTete titre="Enfant introuvable" retour={retour} />
+        <EnTete titre="Enfant introuvable" retour={retour} accueil={() => aller({ nom: 'tableau' })} />
       </Ecran>
     )
   }
@@ -204,6 +204,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
         notes={relu.notes}
         onChange={setContenu}
         onRetour={() => aller({ nom: 'enfant', id: enfantId, onglet: 'journal' })}
+        onAccueil={() => aller({ nom: 'tableau' })}
       />
     )
   }
@@ -216,6 +217,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
           sousTitre={titre}
           couleur={enfant.couleur}
           retour={() => setEtape('choix')}
+          accueil={() => aller({ nom: 'tableau' })}
         />
         <ApercuEnvoi
           envoi={envoi}
@@ -236,6 +238,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
           sousTitre={titre}
           couleur={enfant.couleur}
           retour={retour}
+          accueil={() => aller({ nom: 'tableau' })}
           actions={
             historique.length > 0 ? (
               <Bouton variante="secondaire" onClick={() => setHistoriqueOuvert(true)}>
@@ -608,6 +611,7 @@ function Relecture(props: {
   notes: readonly Note[]
   onChange: (v: string) => void
   onRetour: () => void
+  onAccueil: () => void
 }) {
   const [mode, setMode] = useState<'lecture' | 'edition'>('lecture')
 
@@ -619,6 +623,7 @@ function Relecture(props: {
           sousTitre={props.titre}
           couleur={props.couleur}
           retour={props.onRetour}
+          accueil={props.onAccueil}
         />
         <p className="mb-4 rounded-lg bg-carte/60 p-3 text-sm text-gris">
           Vérifiez chaque affirmation contre les notes de droite. Ce texte est une base de travail :

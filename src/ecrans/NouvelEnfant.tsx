@@ -62,7 +62,7 @@ export function NouvelEnfant() {
 
   return (
     <Ecran>
-      <EnTete titre="Ajouter un enfant" retour={retour} />
+      <EnTete titre="Ajouter un enfant" retour={retour} accueil={() => aller({ nom: 'tableau' })} />
 
       <form
         className="flex flex-col gap-4"

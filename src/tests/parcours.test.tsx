@@ -92,6 +92,28 @@ describe("journal d'un enfant", () => {
   })
 })
 
+describe('retour au tableau de bord', () => {
+  it('ramène au point de départ depuis une note, en un geste', async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
+    await screen.findByPlaceholderText(/Ce que vous avez observé/)
+
+    // Deux écrans plus loin : « Retour » ne remonterait que d'un cran, et sur
+    // téléphone il n'est même pas affiché.
+    fireEvent.click(screen.getByRole('button', { name: 'Maisonnée' }))
+
+    expect(await screen.findByRole('heading', { name: 'Maisonnée' })).toBeDefined()
+  })
+
+  it("n'est pas proposé sur le tableau de bord lui-même", async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Maisonnée' })
+
+    expect(screen.queryByRole('button', { name: 'Maisonnée' })).toBeNull()
+  })
+})
+
 describe('écrire une note', () => {
   it("enregistre la note et la retrouve dans le journal", async () => {
     render(<App />)

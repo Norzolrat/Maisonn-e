@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { IconeMaison } from './icones'
 
 type VarianteBouton = 'principal' | 'secondaire' | 'discret' | 'danger'
 
@@ -60,6 +61,7 @@ export function EnTete({
   sousTitre,
   couleur,
   retour,
+  accueil,
   actions,
   marque = false,
 }: {
@@ -68,6 +70,13 @@ export function EnTete({
   /** Le filet de couleur en tête de fiche : on sait chez qui l'on est sans lire (§7). */
   couleur?: string
   retour?: () => void
+  /**
+   * Retour direct au tableau de bord. À passer sur tous les écrans sauf
+   * lui-même : le bouton « Retour » remonte d'un cran, et sur téléphone il
+   * n'existe même pas — sans ce raccourci, revenir au point de départ depuis
+   * une note demande autant de gestes qu'on en a faits pour y arriver.
+   */
+  accueil?: () => void
   actions?: ReactNode
   /** Affiche la marque à gauche du titre. Réservé au tableau de bord. */
   marque?: boolean
@@ -78,16 +87,37 @@ export function EnTete({
         <div aria-hidden className="mb-4 h-1.5 w-16 rounded-full" style={{ backgroundColor: couleur }} />
       ) : null}
 
-      {retour ? (
-        // `sans-tactile` : sur téléphone, le geste de retour du système rend ce
-        // bouton redondant, et la ligne qu'il occupe est prise sur le contenu.
-        <button
-          type="button"
-          onClick={retour}
-          className="sans-tactile mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 text-gris transition"
-        >
-          <span aria-hidden>←</span> Retour
-        </button>
+      {retour || accueil ? (
+        // Bande de navigation : d'où l'on vient à gauche, le point de départ à
+        // droite. La rangée subsiste quand « Retour » s'efface sur tactile,
+        // pour que le raccourci reste dans son coin.
+        <div className="mb-2 flex items-center justify-between gap-3">
+          {retour ? (
+            // `sans-tactile` : sur téléphone, le geste de retour du système rend
+            // ce bouton redondant, et la place qu'il occupe est prise sur le
+            // contenu.
+            <button
+              type="button"
+              onClick={retour}
+              className="sans-tactile -ml-2 inline-flex items-center gap-1 rounded-lg px-2 text-gris transition"
+            >
+              <span aria-hidden>←</span> Retour
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {accueil ? (
+            <button
+              type="button"
+              onClick={accueil}
+              className="-mr-2 inline-flex items-center gap-1.5 rounded-lg px-2 text-gris transition"
+            >
+              <IconeMaison />
+              Maisonnée
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-baseline justify-between gap-3">

@@ -133,7 +133,7 @@ export function SaisieNote({
   if (enfant === null) {
     return (
       <Ecran>
-        <EnTete titre="Enfant introuvable" retour={retour} />
+        <EnTete titre="Enfant introuvable" retour={retour} accueil={() => aller({ nom: 'tableau' })} />
       </Ecran>
     )
   }
@@ -224,6 +224,7 @@ export function SaisieNote({
         sousTitre={`${enfant.prenom} ${enfant.initialeNom}.`}
         couleur={enfant.couleur}
         retour={retour}
+        accueil={() => aller({ nom: 'tableau' })}
       />
 
       <div className="flex flex-col gap-4">

@@ -37,6 +37,16 @@ export function IconeListe() {
   )
 }
 
+/** Une maison : le tableau de bord, d'où part toute l'application. */
+export function IconeMaison() {
+  return (
+    <svg {...COMMUN}>
+      <path d="M3 8.5 10 3l7 5.5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5Z" />
+      <path d="M8 17v-5h4v5" />
+    </svg>
+  )
+}
+
 /** Une grille de mois, avec la reliure du haut. */
 export function IconeCalendrier() {
   return (

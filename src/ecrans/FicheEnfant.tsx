@@ -34,7 +34,7 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
   if (enfant === null) {
     return (
       <Ecran>
-        <EnTete titre="Enfant introuvable" retour={retour} />
+        <EnTete titre="Enfant introuvable" retour={retour} accueil={() => aller({ nom: 'tableau' })} />
         <EcranVide
           phrase="Cette fiche n'existe plus."
           action={<Bouton onClick={() => aller({ nom: 'tableau' })}>Retour au tableau de bord</Bouton>}
@@ -51,6 +51,7 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
           sousTitre={`${age(enfant.dateNaissance)} ans · ${LIBELLE_TYPE_ACCUEIL[enfant.typeAccueil]}`}
           couleur={enfant.couleur}
           retour={retour}
+          accueil={() => aller({ nom: 'tableau' })}
         />
 
         {/* Une seule rangée : les onglets à gauche, le choix d'affichage à

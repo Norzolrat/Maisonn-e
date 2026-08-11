@@ -12,12 +12,12 @@ import { BlocRepliable } from '../ui/champs'
 
 /** §5.5 — phrase secrète, synchronisation, sauvegarde, suppression. */
 export function Reglages() {
-  const { retour } = useNavigation()
+  const { aller, retour } = useNavigation()
   const enfants = useLiveQuery(() => bd.enfants.toArray())
 
   return (
     <Ecran>
-      <EnTete titre="Réglages" retour={retour} />
+      <EnTete titre="Réglages" retour={retour} accueil={() => aller({ nom: 'tableau' })} />
 
       <div className="flex flex-col gap-3">
         <Apparence />
