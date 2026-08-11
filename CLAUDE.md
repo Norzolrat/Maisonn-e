@@ -96,7 +96,7 @@ Les couleurs, tailles de cible, durées de transition du §7 sont des variables 
 dans `src/index.css`. On ne réécrit jamais un `#FAF8F5` en dur dans un composant : c'est
 `var(--papier)`.
 
-Cibles tactiles : 48 px minimum, 56 px pour Écrire / Dicter / Générer un rapport.
+Cibles tactiles : 48 px minimum, 56 px pour Écrire ou dicter / Dicter une note / Générer un rapport.
 Transitions : 150 ms sur les changements d'écran, rien d'autre, et `prefers-reduced-motion`
 respecté.
 

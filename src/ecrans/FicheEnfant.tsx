@@ -7,7 +7,7 @@ import { Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
 import { Journal } from './Journal'
 import { FicheDetail } from './FicheDetail'
 
-/** §5.2 — deux onglets, et les actions accessibles depuis les deux. */
+/** §5.2 — deux onglets, et les actions du journal en barre basse. */
 export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'fiche' }) {
   const { aller, retour } = useNavigation()
   // `?? null` sépare les deux sens du `undefined` de useLiveQuery : chargement
@@ -52,35 +52,38 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
         </nav>
 
         {onglet === 'journal' ? <Journal enfant={enfant} /> : <FicheDetail enfant={enfant} />}
-
-        <div className="mt-8">
-          <Bouton variante="secondaire" onClick={() => aller({ nom: 'rapport', enfantId: id })}>
-            Générer un rapport
-          </Bouton>
-        </div>
       </Ecran>
 
-      {/* Écrire et Dicter restent accessibles depuis les deux onglets (§5.2). */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-5">
-        <div className="pointer-events-auto flex w-full max-w-2xl gap-3">
-          <Bouton
-            variante="secondaire"
-            principale
-            pleineLargeur
-            onClick={() => aller({ nom: 'note', enfantId: id })}
-          >
-            Écrire
-          </Bouton>
-          <Bouton
-            variante="principal"
-            principale
-            pleineLargeur
-            onClick={() => aller({ nom: 'note', enfantId: id, dicter: true })}
-          >
-            Dicter
-          </Bouton>
+      {/*
+        Barre d'actions du journal seulement. Sur la fiche, elle recouvrirait des
+        champs qu'on est en train de modifier pour proposer d'écrire ailleurs :
+        les trois actions n'ont rien à y faire.
+
+        « Écrire » et « Dicter » n'en font plus qu'une : les deux ouvraient le
+        même écran, où la dictée est de toute façon à portée de pouce.
+      */}
+      {onglet === 'journal' ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-5">
+          <div className="pointer-events-auto flex w-full max-w-2xl gap-3">
+            <Bouton
+              variante="principal"
+              principale
+              pleineLargeur
+              onClick={() => aller({ nom: 'note', enfantId: id })}
+            >
+              Écrire ou dicter
+            </Bouton>
+            <Bouton
+              variante="secondaire"
+              principale
+              pleineLargeur
+              onClick={() => aller({ nom: 'rapport', enfantId: id })}
+            >
+              Générer un rapport
+            </Bouton>
+          </div>
         </div>
-      </div>
+      ) : null}
     </>
   )
 }

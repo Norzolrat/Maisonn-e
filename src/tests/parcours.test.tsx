@@ -83,13 +83,28 @@ describe("journal d'un enfant", () => {
     expect(screen.queryByText('Liens familiaux')).toBeNull()
     expect(screen.queryByText('Quotidien')).toBeNull()
   })
+
+  it("n'affiche aucune action de note sur l'onglet Fiche", async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+
+    // La barre basse est là sur le journal…
+    expect(await screen.findByRole('button', { name: 'Écrire ou dicter' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Générer un rapport' })).toBeDefined()
+
+    // …et pas sur la fiche, où elle recouvrirait les champs qu'on modifie.
+    fireEvent.click(screen.getByRole('button', { name: 'Fiche' }))
+    await screen.findByLabelText(/Prénom/)
+    expect(screen.queryByRole('button', { name: 'Écrire ou dicter' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Générer un rapport' })).toBeNull()
+  })
 })
 
 describe('écrire une note', () => {
   it("enregistre la note et la retrouve dans le journal", async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Écrire' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
 
     const zone = await screen.findByPlaceholderText(/Ce que vous avez observé/)
     fireEvent.change(zone, { target: { value: 'A rangé son vélo sans qu’on le lui demande.' } })
@@ -114,7 +129,7 @@ describe('écrire une note', () => {
   it("refuse d'enregistrer une note vide", async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Noah/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Écrire' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
 
     const bouton = await screen.findByRole('button', { name: 'Enregistrer la note' })
     expect(bouton.hasAttribute('disabled')).toBe(true)
@@ -122,8 +137,11 @@ describe('écrire une note', () => {
 
   it('marque une note dictée comme étant à relire (§6.2)', async () => {
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Noah/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
+    // La capture rapide du tableau de bord est le seul chemin qui annonce une
+    // dictée avant la saisie : le micro du clavier a pu servir sans que
+    // l'application le sache, donc la note part en brouillon par précaution.
+    fireEvent.click(await screen.findByRole('button', { name: 'Dicter une note' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Noah T\./ }))
 
     const zone = await screen.findByPlaceholderText(/Ce que vous avez observé/)
     fireEvent.change(zone, { target: { value: 'A dormi toute la nuit.' } })
@@ -138,7 +156,7 @@ describe('écrire une note', () => {
   it('conserve une saisie interrompue, pour que rien ne se perde (§5.3)', async () => {
     const { unmount } = render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Inès/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Écrire' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
 
     const zone = await screen.findByPlaceholderText(/Ce que vous avez observé/)
     fireEvent.change(zone, { target: { value: 'Interrompue au milieu' } })
@@ -259,7 +277,7 @@ describe('dictée locale (§6.2, voie 1)', () => {
   async function ouvrirLaSaisie() {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
     await screen.findByPlaceholderText(/Ce que vous avez observé/)
   }
 
@@ -281,7 +299,6 @@ describe('dictée locale (§6.2, voie 1)', () => {
     installerFaussApi('available')
     await ouvrirLaSaisie()
 
-    // Le bouton de dictée du bas d'écran est celui de la saisie, pas de la fiche.
     fireEvent.click(await screen.findByRole('button', { name: 'Dicter' }))
     await waitFor(() => expect(instances[0]?.demarree).toBe(true))
 
@@ -663,7 +680,7 @@ describe('horodatage des notes', () => {
   async function ouvrirLaSaisie() {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Écrire' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
     return screen.findByLabelText(/Heure de l’observation|Heure de l'observation/)
   }
 

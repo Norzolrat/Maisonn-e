@@ -166,7 +166,9 @@ Deux onglets : **Journal** et **Fiche**.
 
 **Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
 
-Trois actions accessibles depuis les deux onglets : **Écrire**, **Dicter**, **Générer un rapport**.
+Deux actions, en barre basse, **sur le journal seulement** : **Écrire ou dicter** et **Générer un rapport**, côte à côte. Écrire et dicter ne font qu'un bouton — les deux ouvraient le même écran, où la dictée est de toute façon à portée de pouce. Sur la fiche, la barre recouvrirait les champs qu'on est en train de modifier pour proposer d'écrire ailleurs : elle n'y est pas.
+
+Le tableau de bord garde son bouton **Dicter une note** (§5.1) : c'est le seul chemin qui annonce une dictée avant la saisie, et donc le seul qui marque d'office la note comme à relire.
 
 ### 5.3 Saisie d'une note
 Un seul écran pour clavier et dictée, différence uniquement dans l'état initial.
@@ -324,5 +326,6 @@ Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la
 | Génération du rapport | Appel à un modèle, pseudonymisé | Les deux, au choix à chaque rapport | La rédaction par l'IA passe par OmniRoute, derrière l'aperçu obligatoire du §6.3. L'assemblage local reste offert : il fonctionne hors ligne, rend l'invention d'un fait impossible par construction, et sert de repli quand la passerelle est injoignable. |
 | Fiche enfant | Six blocs repliables : identité, administratif, scolarité, santé, liens familiaux, quotidien | L'identité seule, plus le niveau scolaire | Les cinq autres blocs redemandaient par écrit ce que le journal date et raconte, et une fiche remplie à l'arrivée vieillit sans qu'on s'en aperçoive. Contrepartie assumée : le pseudonymiseur perd quatre des valeurs qu'il masquait automatiquement (§6.3). |
 | Statut d'accueil | Cinq types, plus un booléen `actif` | Quatre types, `inactif` compris | Les deux champs ne pouvaient que se contredire — un enfant « permanent » et non actif ne voulait rien dire — et il fallait en lire deux pour savoir si l'enfant est là. `sequentiel` et `pad` ne servaient pas. |
+| Actions de la fiche enfant | Écrire, Dicter et Générer un rapport, depuis les deux onglets | Écrire ou dicter, et Générer un rapport, sur le journal seulement | Écrire et Dicter ouvraient le même écran. Et sur l'onglet Fiche, une barre fixe recouvrait les champs en cours de modification pour proposer d'aller écrire ailleurs. |
 
 **Avant la mise en service réelle**, vérifier auprès de l'employeur de l'utilisatrice (département ou association) ce que sa politique autorise en matière d'outil personnel de traitement de données d'enfants confiés. Certains services imposent leur propre logiciel, et cette réponse peut changer l'usage prévu.
