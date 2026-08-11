@@ -79,10 +79,12 @@ export function EnTete({
       ) : null}
 
       {retour ? (
+        // `sans-tactile` : sur téléphone, le geste de retour du système rend ce
+        // bouton redondant, et la ligne qu'il occupe est prise sur le contenu.
         <button
           type="button"
           onClick={retour}
-          className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 text-gris transition"
+          className="sans-tactile mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 text-gris transition"
         >
           <span aria-hidden>←</span> Retour
         </button>

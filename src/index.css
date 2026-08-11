@@ -134,6 +134,30 @@
   }
 }
 
+/* Ce que la plateforme offre déjà n'a pas à être redessiné.
+
+   Sur un appareil tactile, le geste de retour du système — balayage depuis le
+   bord sur Android, comme sur iOS en navigateur — fait le travail du bouton
+   « Retour », qui prenait une ligne en haut de chaque écran pour le doubler.
+
+   La requête porte sur le pointeur et non sur la largeur : une fenêtre de
+   navigateur étroite sur ordinateur n'a pas plus de geste de retour qu'une
+   large, et une tablette en a un quelle que soit sa taille. Brancher une souris
+   fait réapparaître le bouton, sans que l'application ait à s'en occuper. */
+@media (pointer: coarse) {
+  .sans-tactile {
+    display: none;
+  }
+}
+
+/* L'exception que la requête ci-dessus ne peut pas voir : une application
+   installée depuis Safari tourne sans barre d'outils **et** sans geste de
+   retour. Sans ce rattrapage, ses écrans seraient sans issue. Voir
+   `src/lib/plateforme.ts`. */
+:root[data-ios-autonome] .sans-tactile {
+  display: inline-flex;
+}
+
 /* Export PDF (§5.4) : l'impression du navigateur plutôt qu'une bibliothèque.
    Elle rend le Source Serif 4 comme à l'écran et fonctionne sur téléphone. */
 @media print {

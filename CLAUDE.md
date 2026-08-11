@@ -119,7 +119,15 @@ demande de faire défiler pour atteindre un bouton est un défaut, pas un détai
 - un détail qui s'ouvre sous une grille — le jour d'un calendrier — la chasse hors de l'écran :
   il s'ouvre en modale ;
 - avant d'ajouter un raccourci ou un filtre, vérifier qu'il fait gagner plus qu'il ne coûte en
-  hauteur. Plusieurs ont été retirés pour cette raison (§5.3, §5.4 du brief).
+  hauteur. Plusieurs ont été retirés pour cette raison (§5.3, §5.4 du brief) ;
+- ce que la plateforme offre déjà ne se redessine pas. La classe `sans-tactile` masque un
+  élément là où le système rend le même service — c'est le cas du bouton « Retour », que le
+  geste de retour d'Android double. Elle porte sur `(pointer: coarse)` et **jamais** sur une
+  largeur d'écran : une fenêtre étroite sur ordinateur n'a pas de geste de retour.
+
+Les classes utilitaires maison (`sans-impression`, `sans-tactile`, `zone-impression`) sont
+déclarées dans `src/index.css`, hors de tout `@layer` — c'est ce qui leur fait gagner la
+cascade contre les utilitaires Tailwind, sans `!important`.
 
 ---
 
