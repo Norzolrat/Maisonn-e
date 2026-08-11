@@ -1,4 +1,5 @@
 import type { CategorieNote, Enfant, Note } from '../db/types'
+import { composerMessage, CONSIGNE } from '../../api/consigne.ts'
 import { age } from './dates'
 import {
   demasquer,
@@ -91,6 +92,17 @@ export function preparerEnvoi(params: {
 /** Ce que l'écran d'aperçu montre : exactement ce qui sera envoyé (§5.4). */
 export function apercuEnvoi(charge: ChargeRapport): string {
   return JSON.stringify(charge, null, 2)
+}
+
+/**
+ * Le prompt exact, tel que le service `api` le composera depuis cette charge.
+ *
+ * Consigne et message viennent du module que le serveur importe lui aussi : ce
+ * que cet écran affiche ne peut pas diverger de ce qui part, tant que les deux
+ * lisent le même fichier.
+ */
+export function apercuPrompt(charge: ChargeRapport): { consigne: string; message: string } {
+  return { consigne: CONSIGNE, message: composerMessage(charge) }
 }
 
 export class ErreurGeneration extends Error {}

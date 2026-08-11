@@ -17,6 +17,9 @@
     "noImplicitOverride": true,
 
     "isolatedModules": true,
+    /* `api/consigne.ts` est lu par Deno comme par le client : Deno impose
+       l'extension explicite à l'import, il faut donc la tolérer ici. */
+    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "resolveJsonModule": true,
@@ -25,5 +28,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "api/consigne.ts", "vite.config.ts"]
 }

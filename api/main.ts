@@ -25,6 +25,17 @@ import {
   verifierCompte,
   type Enveloppe,
 } from './donnees.ts'
+// Consigne et message vivent à part : le client les importe aussi, pour montrer
+// le prompt exact avant l'envoi (§6.3). Voir l'en-tête de `consigne.ts`.
+import {
+  CATEGORIES,
+  composerMessage,
+  CONSIGNE,
+  type Categorie,
+  type DemandeRapport,
+  type GroupeMasque,
+  type NoteMasquee,
+} from './consigne.ts'
 
 /**
  * Passerelle OmniRoute, compatible OpenAI (`POST /v1/chat/completions`).
@@ -41,47 +52,6 @@ const MODELE = Deno.env.get('OMNIROUTE_MODELE') || 'claude/claude-sonnet-5-high'
 /** Un rapport de trimestre demande une quinzaine de secondes ; la marge couvre
  *  une passerelle lente ou un modèle qui réfléchit longuement. */
 const DELAI_GENERATION_MS = 180_000
-
-const CATEGORIES = ['observation', 'sante', 'scolarite', 'famille', 'incident', 'activite'] as const
-
-type Categorie = (typeof CATEGORIES)[number]
-
-type NoteMasquee = { date: string; contenu: string }
-type GroupeMasque = { categorie: Categorie; notes: NoteMasquee[] }
-
-type DemandeRapport = {
-  debut: string
-  fin: string
-  typeAccueil: string
-  age: number
-  groupes: GroupeMasque[]
-}
-
-/**
- * §6.4 — la structure est imposée, et l'interdiction d'inventer est répétée
- * parce que c'est l'échec le plus grave possible pour ce produit : un fait
- * inventé dans un écrit professionnel sur un enfant placé.
- */
-const CONSIGNE = `Tu rédiges le brouillon d'un rapport de situation pour une assistante familiale, à partir de ses notes d'observation.
-
-Structure, dans cet ordre, en titres de niveau 2 :
-## Santé
-## Scolarité
-## Développement et comportement
-## Socialisation
-## Relations familiales
-## Autonomie
-## Synthèse et perspectives
-
-Règles impératives :
-- N'écris QUE ce qui figure dans les notes fournies. N'ajoute aucun fait, aucun chiffre, aucun nom, aucune date qui n'y soit pas. Inventer un fait est l'échec le plus grave possible.
-- Omets entièrement une rubrique si aucune note ne l'alimente. Ne la remplis jamais de généralités ni de formules d'attente.
-- Registre professionnel et factuel. Décris ce qui a été observé, pas ce que tu en déduis. Quand une note rapporte une hypothèse ou une impression, présente-la explicitement comme telle ("l'assistante familiale observe que...", "il semble que...").
-- Rattache les faits marquants à leur date.
-- Les identités sont remplacées par des jetons entre crochets : [ENFANT], [REFERENT], [SERVICE], [ETABLISSEMENT], [MEDECIN], [AUTRE_1]... Réutilise-les tels quels, à l'identique. N'invente jamais de prénom ni de nom, et ne cherche pas à deviner ce que masque un jeton.
-- Le genre de l'enfant ne t'est pas donné. N'écris jamais "il/elle", "revenu(e)" ni aucun doublet de ce genre : si les notes rendent l'accord évident, suis-le ; sinon tourne la phrase pour l'éviter, en reprenant [ENFANT] comme sujet ou en nominalisant.
-- Écris en français, en markdown simple : titres de niveau 2, paragraphes, listes à puces. Pas de tableau, pas de titre de niveau 1.
-- Ne rédige ni introduction, ni conclusion en dehors de la rubrique "Synthèse et perspectives".`
 
 function estCategorie(valeur: unknown): valeur is Categorie {
   return typeof valeur === 'string' && (CATEGORIES as readonly string[]).includes(valeur)
@@ -114,34 +84,6 @@ function valider(charge: unknown): DemandeRapport | null {
   return groupes.length === 0
     ? null
     : { debut: c.debut, fin: c.fin, typeAccueil: c.typeAccueil, age: c.age, groupes }
-}
-
-const LIBELLES: Record<Categorie, string> = {
-  observation: 'Observations',
-  sante: 'Santé',
-  scolarite: 'Scolarité',
-  famille: 'Famille',
-  incident: 'Incidents',
-  activite: 'Activités',
-}
-
-function composerMessage(demande: DemandeRapport): string {
-  const corps = demande.groupes
-    .map((groupe) => {
-      const lignes = [...groupe.notes]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map((note) => `- ${note.date} : ${note.contenu}`)
-        .join('\n')
-      return `### ${LIBELLES[groupe.categorie]}\n${lignes}`
-    })
-    .join('\n\n')
-
-  return `Période couverte : du ${demande.debut} au ${demande.fin}.
-Type d'accueil : ${demande.typeAccueil}. Âge de l'enfant : ${demande.age} ans.
-
-Notes, groupées par catégorie et triées par date :
-
-${corps}`
 }
 
 /**

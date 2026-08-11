@@ -182,9 +182,9 @@ Un seul écran pour clavier et dictée, différence uniquement dans l'état init
 - Enregistrement automatique en brouillon local à chaque frappe : rien ne doit pouvoir se perdre si elle est interrompue.
 
 ### 5.4 Génération du rapport
-1. **Période** — deux champs de date sur une ligne, **la journée d'hier par défaut**. C'est la période sur laquelle un rapport se rédige le plus souvent, et une période large fait relire des notes déjà reprises. Les raccourcis (mois écoulé, trimestre, depuis le dernier rapport) ont été retirés : trois boutons pour des valeurs que les deux champs donnent directement.
+1. **Période** — deux champs de date sur une ligne, **la journée en cours par défaut**. C'est la période sur laquelle un rapport se rédige le plus souvent, et une période large fait relire des notes déjà reprises. Les raccourcis (mois écoulé, trimestre, depuis le dernier rapport) ont été retirés : trois boutons pour des valeurs que les deux champs donnent directement.
 2. **Notes** — la liste des notes de la période, décochables une à une. Une note **déjà reprise dans un rapport précédent** porte un macaron « déjà utilisée » et part **décochée** : c'est ce qui évite de la redire d'un rapport à l'autre. Plus de filtre par catégorie, qui ne se choisit plus (§5.3).
-3. **Aperçu de l'envoi** — ce qui part réellement vers l'IA, après pseudonymisation (§6.3). L'utilisatrice peut ajouter des termes à masquer avant de confirmer.
+3. **Aperçu de l'envoi** — un écran qui rappelle ce qui a été masqué et n'affiche rien d'autre. Le détail s'ouvre **en modale** depuis cet avertissement : consigne donnée au modèle, message composé depuis les notes, charge utile transmise. Il occupait tout l'écran alors qu'on ne le relit pas à chaque rapport ; l'exigence du §6.3 tient tant qu'il reste consultable, en un geste, avant l'envoi.
 4. **Génération** — appel IA, indicateur de progression honnête.
 5. **Relecture** — éditeur markdown côté à côte avec les notes sources, pour vérifier chaque affirmation.
 6. **Export** — `.docx` (principal) et `.pdf`. Nom de fichier : `Rapport_Prenom_2026-06.docx`.
@@ -241,6 +241,8 @@ Remplacements, avant envoi :
 - toute occurrence de ces valeurs dans le corps des notes, casse et accents insensibles
 
 Le remplacement inverse s'applique **localement** sur la réponse reçue. Écrire un test qui échoue si un prénom d'enfant apparaît dans le corps de requête sortant.
+
+**Consigne et message ont une seule source.** `api/consigne.ts` est importé par le service `api`, qui compose l'appel, **et** par le client, qui affiche le prompt avant l'envoi. Recopier la consigne côté écran l'aurait laissée diverger du texte réellement transmis, et un aperçu qui ment est pire que pas d'aperçu.
 
 **Limite à assumer et à afficher.** Le module ne masque que les valeurs qu'il connaît. Un prénom de frère, un nom de voisin ou un lieu-dit écrits en texte libre dans une note passeront. D'où deux garde-fous : la liste de termes libres par enfant, et l'écran d'aperçu du §5.4 qui montre la charge utile réelle avant l'envoi.
 

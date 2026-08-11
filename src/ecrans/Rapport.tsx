@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import { CATEGORIES, type Enfant, type Note } from '../db/types'
-import { formaterJour, ilYAJours } from '../lib/dates'
+import { formaterJour, jourISO } from '../lib/dates'
 import { exporterDocx, exporterPdf, MENTION_BROUILLON } from '../lib/export'
 import { apercu } from '../lib/notes'
 import {
   apercuEnvoi,
+  apercuPrompt,
   ErreurGeneration,
   genererRapport,
   preparerEnvoi,
@@ -41,11 +42,11 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   )
   const dernier = rapports?.at(-1) ?? null
 
-  // Hier par défaut : le rapport se rédige le plus souvent sur la journée qui
-  // vient de s'écouler, et une période trop large fait relire des notes déjà
-  // reprises dans un rapport précédent.
-  const [debut, setDebut] = useState(() => ilYAJours(1))
-  const [fin, setFin] = useState(() => ilYAJours(1))
+  // La journée en cours par défaut : le rapport se rédige sur ce qu'on vient
+  // d'observer, et une période trop large fait relire des notes déjà reprises
+  // dans un rapport précédent.
+  const [debut, setDebut] = useState(() => jourISO())
+  const [fin, setFin] = useState(() => jourISO())
   const [basculees, setBasculees] = useState<Set<string>>(new Set())
 
   const [etape, setEtape] = useState<Etape>('choix')
@@ -363,14 +364,23 @@ function ApercuEnvoi(props: {
 }) {
   const { fuites } = props.envoi
   const bloque = fuites.length > 0
+  const [detailOuvert, setDetailOuvert] = useState(false)
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="m-0 rounded-lg bg-carte/60 p-3 text-sm text-gris">
-        Les prénoms, noms et établissements ont été remplacés par des jetons entre crochets. Le
-        texte ci-dessous est <strong>exactement</strong> ce qui sera transmis. Les identités sont
-        remises en place sur votre appareil, à la réception.
-      </p>
+      {/* L'avertissement est le bouton : la charge utile prenait tout l'écran
+          alors qu'on ne la lit pas à chaque rapport. Elle reste à un geste, et
+          le §6.3 tient tant qu'elle est consultable avant l'envoi. */}
+      <button
+        type="button"
+        onClick={() => setDetailOuvert(true)}
+        aria-haspopup="dialog"
+        className="block w-full rounded-lg bg-carte/60 p-3 text-left text-sm text-gris ring-2 ring-transparent transition hover:ring-encre/20"
+      >
+        Les prénoms ont été remplacés par des jetons entre crochets. Les identités sont remises en
+        place sur votre appareil, à la réception.{' '}
+        <span className="font-bold text-encre underline">Voir ce qui sera envoyé</span>
+      </button>
 
       {bloque && (
         <div role="alert" className="rounded-lg p-3 ring-2 ring-alerte">
@@ -388,12 +398,9 @@ function ApercuEnvoi(props: {
         </div>
       )}
 
-      <section>
-        <h2 className="m-0 mb-2 text-sm text-gris">Charge utile</h2>
-        <pre className="m-0 max-h-96 overflow-auto rounded-lg bg-carte/60 p-4 text-sm whitespace-pre-wrap">
-          {apercuEnvoi(props.envoi.charge)}
-        </pre>
-      </section>
+      {detailOuvert ? (
+        <ModaleEnvoi envoi={props.envoi} onFermer={() => setDetailOuvert(false)} />
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <Bouton
@@ -414,6 +421,76 @@ function ApercuEnvoi(props: {
           La rédaction demande une quinzaine de secondes. Ne fermez pas cet écran.
         </p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Le détail de ce qui part : la charge utile **et** le prompt composé autour
+ * d'elle. Le §6.3 ne demandait que la première ; sans la consigne à côté, on ne
+ * voit pourtant pas ce que le modèle reçoit vraiment.
+ *
+ * Les deux textes viennent du module que le service `api` importe lui aussi :
+ * ce qui est affiché ici ne peut pas diverger de ce qui sera transmis.
+ */
+function ModaleEnvoi({ envoi, onFermer }: { envoi: Envoi; onFermer: () => void }) {
+  const titre = useId()
+  const { consigne, message } = apercuPrompt(envoi.charge)
+
+  useEffect(() => {
+    const auClavier = (evenement: KeyboardEvent) => {
+      if (evenement.key === 'Escape') onFermer()
+    }
+    window.addEventListener('keydown', auClavier)
+    return () => window.removeEventListener('keydown', auClavier)
+  }, [onFermer])
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
+      <button
+        type="button"
+        aria-label="Fermer"
+        className="absolute inset-0 h-full w-full cursor-default"
+        onClick={onFermer}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titre}
+        className="relative flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg bg-papier p-5"
+      >
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 id={titre} className="m-0 text-lg font-bold">
+            Ce qui sera envoyé
+          </h2>
+          <Bouton variante="discret" onClick={onFermer}>
+            Fermer
+          </Bouton>
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+          <section>
+            <h3 className="m-0 mb-2 text-sm text-gris">Consigne donnée au modèle</h3>
+            <pre className="m-0 overflow-x-auto rounded-lg bg-carte/60 p-4 text-sm whitespace-pre-wrap">
+              {consigne}
+            </pre>
+          </section>
+
+          <section>
+            <h3 className="m-0 mb-2 text-sm text-gris">Message, composé depuis vos notes</h3>
+            <pre className="m-0 overflow-x-auto rounded-lg bg-carte/60 p-4 text-sm whitespace-pre-wrap">
+              {message}
+            </pre>
+          </section>
+
+          <section>
+            <h3 className="m-0 mb-2 text-sm text-gris">Charge utile transmise</h3>
+            <pre className="m-0 overflow-x-auto rounded-lg bg-carte/60 p-4 text-sm whitespace-pre-wrap">
+              {apercuEnvoi(envoi.charge)}
+            </pre>
+          </section>
+        </div>
+      </div>
     </div>
   )
 }

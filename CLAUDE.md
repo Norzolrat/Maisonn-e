@@ -64,7 +64,16 @@ src/
   ui/          composants réutilisables et sans logique métier
   ecrans/      un dossier par écran du §5
   etat/        React Context et hooks
+api/           le service Deno
+  consigne.ts  lu par les deux côtés — voir ci-dessous
 ```
+
+`api/consigne.ts` est le seul fichier importé à la fois par le service Deno et par le
+client. Il porte la consigne système et la composition du message : le §6.3 impose que
+l'écran d'aperçu montre le prompt réel, et deux copies auraient divergé. Il ne dépend donc
+ni de Deno, ni du navigateur, ni d'un paquet — Deno exigeant l'extension explicite à
+l'import, `allowImportingTsExtensions` est activé côté client. Ne rien y ajouter qui ne
+soit lisible des deux côtés.
 
 Une fonction pure va dans `lib/` et se teste sans monter de composant. Le pseudonymiseur
 (§6.3) et la crypto (§6.1) sont les deux modules où cette règle n'admet pas d'exception :

@@ -361,13 +361,13 @@ describe('choix de la période et des notes (§5.4)', () => {
     vi.unstubAllGlobals()
   }
 
-  it('propose la journée d’hier par défaut', async () => {
+  it('propose la journée en cours par défaut', async () => {
     await ouvrirLeRapport()
 
-    // Le rapport se rédige sur la journée écoulée : une période plus large
-    // ferait relire des notes déjà reprises ailleurs.
-    expect((screen.getByLabelText('Du') as HTMLInputElement).value).toBe(ilYAJours(1))
-    expect((screen.getByLabelText('au') as HTMLInputElement).value).toBe(ilYAJours(1))
+    // Le rapport se rédige sur ce qu'on vient d'observer : une période plus
+    // large ferait relire des notes déjà reprises ailleurs.
+    expect((screen.getByLabelText('Du') as HTMLInputElement).value).toBe(jourISO())
+    expect((screen.getByLabelText('au') as HTMLInputElement).value).toBe(jourISO())
   })
 
   it('retient les notes de la période choisie', async () => {
@@ -446,6 +446,9 @@ describe('rapport rédigé par l’IA (§6.3, §6.4)', () => {
 
   it('pseudonymise : aucune identité dans la charge utile affichée', async () => {
     await ouvrirLApercu()
+    // La charge utile n'occupe plus l'écran : elle s'ouvre depuis l'avertissement.
+    fireEvent.click(screen.getByRole('button', { name: /Voir ce qui sera envoyé/ }))
+    await screen.findByRole('dialog')
 
     // L'aperçu est sérialisé depuis l'objet réellement posté : ce que ce test
     // lit à l'écran est ce qui partira.
@@ -458,6 +461,17 @@ describe('rapport rédigé par l’IA (§6.3, §6.4)', () => {
     // d'une note de démonstration sort donc en clair tant qu'il n'a pas été
     // déclaré en terme libre. L'aperçu est précisément là pour qu'on le voie.
     expect(charge).toMatch(/Aubert/)
+  })
+
+  it('montre le prompt exact, celui que le service compose vraiment', async () => {
+    await ouvrirLApercu()
+    fireEvent.click(screen.getByRole('button', { name: /Voir ce qui sera envoyé/ }))
+    await screen.findByRole('dialog')
+
+    // Consigne et message viennent du module que le service `api` importe lui
+    // aussi : l'écran ne peut pas montrer autre chose que ce qui partira.
+    expect(screen.getByText(/Inventer un fait est l’échec le plus grave possible|Inventer un fait est l'échec le plus grave possible/)).toBeDefined()
+    expect(screen.getByText(/Notes, groupées par catégorie/)).toBeDefined()
   })
 
   it('poste vers /api/rapport et restitue les identités localement', async () => {
