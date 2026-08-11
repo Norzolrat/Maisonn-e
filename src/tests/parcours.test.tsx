@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App } from '../App'
 import { bd } from '../db/schema'
 import { amorcerDemonstration } from '../db/seed'
-import { formaterJour, heureDe, jourDe, jourISO } from '../lib/dates'
+import { formaterJour, heureDe, ilYAJours, jourDe, jourISO } from '../lib/dates'
 import { decalerMois, formaterMois, moisDe } from '../lib/calendrier'
 
 /**
@@ -15,10 +15,13 @@ import { decalerMois, formaterMois, moisDe } from '../lib/calendrier'
 
 beforeEach(async () => {
   window.history.replaceState(null, '', '/')
-  await bd.transaction('rw', bd.enfants, bd.notes, bd.reglages, async () => {
+  await bd.transaction('rw', bd.enfants, bd.notes, bd.reglages, bd.rapports, async () => {
     await bd.enfants.clear()
     await bd.notes.clear()
     await bd.reglages.clear()
+    // Sans cela, les notes reprises par un rapport d'un test précédent
+    // arrivent « déjà utilisées » et décochées dans le test suivant.
+    await bd.rapports.clear()
   })
   await amorcerDemonstration()
 })
@@ -55,17 +58,6 @@ describe("journal d'un enfant", () => {
     expect(await screen.findByRole('heading', { name: 'Lucas B.' })).toBeDefined()
     // Une note du jeu de démonstration date d'aujourd'hui.
     expect(await screen.findByText(/A mis la table/)).toBeDefined()
-  })
-
-  it('ne montre que les notes de la catégorie filtrée', async () => {
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
-    await screen.findByText(/A mis la table/)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Incident' }))
-
-    await waitFor(() => expect(screen.queryByText(/A mis la table/)).toBeNull())
-    expect(screen.getByText(/Refus d'aller se coucher/)).toBeDefined()
   })
 
   it("bascule vers la fiche, qui ne porte plus que l'identité (§5.2)", async () => {
@@ -337,73 +329,90 @@ describe('dictée locale (§6.2, voie 1)', () => {
   })
 })
 
-describe('rapport assemblé sur l’appareil (§5.4)', () => {
+describe('choix de la période et des notes (§5.4)', () => {
   async function ouvrirLeRapport() {
+    // Les tests qui rouvrent l'application après un rapport repartent du
+    // tableau de bord : sans cela l'URL pointe encore sur l'écran quitté.
+    window.history.replaceState(null, '', '/')
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Générer un rapport' }))
     await screen.findByRole('heading', { name: 'Générer un rapport' })
   }
 
-  it('propose les raccourcis de période et retient les notes', async () => {
+  /** Élargit la période : par défaut elle ne couvre qu'hier. */
+  async function toutePeriode() {
+    fireEvent.change(screen.getByLabelText('Du'), { target: { value: ilYAJours(60) } })
+    fireEvent.change(screen.getByLabelText('au'), { target: { value: jourISO() } })
+    await screen.findByText(/Contrôle chez le Dr Aubert/)
+  }
+
+  async function genererUnRapport() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify({ contenu: '## Santé' }), { status: 200 })),
+      ),
+    )
+    await ouvrirLeRapport()
+    fireEvent.click(screen.getByRole('button', { name: "Rédiger avec l'IA" }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer et rédiger' }))
+    await screen.findByRole('heading', { name: 'Relire le brouillon' })
+    vi.unstubAllGlobals()
+  }
+
+  it('propose la journée d’hier par défaut', async () => {
     await ouvrirLeRapport()
 
-    expect(screen.getByRole('button', { name: 'Mois écoulé' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Trimestre' })).toBeDefined()
-    expect(await screen.findByText(/notes? retenues?/)).toBeDefined()
+    // Le rapport se rédige sur la journée écoulée : une période plus large
+    // ferait relire des notes déjà reprises ailleurs.
+    expect((screen.getByLabelText('Du') as HTMLInputElement).value).toBe(ilYAJours(1))
+    expect((screen.getByLabelText('au') as HTMLInputElement).value).toBe(ilYAJours(1))
   })
 
-  it('assemble le brouillon sans émettre la moindre requête', async () => {
-    // La garantie centrale de ce chemin : rien ne sort de l'appareil, et il
-    // reste donc utilisable hors ligne ou passerelle injoignable.
+  it('retient les notes de la période choisie', async () => {
+    await ouvrirLeRapport()
+    await toutePeriode()
+
+    expect(await screen.findByText(/notes retenues/)).toBeDefined()
+  })
+
+  it('signale une note déjà reprise et la laisse décochée', async () => {
+    await genererUnRapport()
+    cleanup()
+
+    await ouvrirLeRapport()
+
+    // La note d'hier a servi au rapport précédent : elle porte son macaron et
+    // ne repart pas d'elle-même, ce qui évite de la redire.
+    expect(await screen.findByText('déjà utilisée')).toBeDefined()
+    expect(
+      screen.getByRole('button', { name: "Rédiger avec l'IA" }).hasAttribute('disabled'),
+    ).toBe(true)
+  })
+
+  it('rouvre le dernier rapport sans rien envoyer', async () => {
+    await genererUnRapport()
+    cleanup()
+
     const reseau = vi.fn(() => Promise.reject(new Error('aucune requête ne doit partir')))
     vi.stubGlobal('fetch', reseau)
 
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Dernier rapport' }))
 
-    expect(await screen.findByText(/BROUILLON/)).toBeDefined()
+    // Le seul écran du §5.4 qui fonctionne encore sans passerelle joignable.
+    expect(await screen.findByRole('heading', { name: 'Relire le brouillon' })).toBeDefined()
+    expect(screen.getByText(/Notes sources/)).toBeDefined()
     expect(reseau).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 
-  it('range les notes dans les rubriques du §6.4 et les cite telles quelles', async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
-
-    expect(await screen.findByRole('heading', { name: 'Santé' })).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Synthèse et perspectives' })).toBeDefined()
-    // Le contenu d'une note de démonstration, mot pour mot — et deux fois : dans
-    // le brouillon et dans les notes sources en regard, ce qui est le côté à
-    // côté demandé par le §5.4.
-    expect(screen.getAllByText(/Contrôle chez le Dr Aubert/).length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('signale les rubriques sans note plutôt que de les meubler', async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
-
-    expect(await screen.findByText(/Rubriques sans note sur cette période/)).toBeDefined()
-  })
-
-  it('propose les exports et garde les notes sources en regard', async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
+  it('propose les exports depuis la relecture', async () => {
+    await genererUnRapport()
 
     expect(await screen.findByRole('button', { name: 'Exporter en Word' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Exporter en PDF' })).toBeDefined()
-    expect(screen.getByText(/Notes sources/)).toBeDefined()
-  })
-
-  it('enregistre le rapport pour le raccourci « depuis le dernier rapport »', async () => {
-    await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
-    await screen.findByText(/BROUILLON/)
-
-    await waitFor(async () => {
-      const rapports = await bd.rapports.toArray()
-      expect(rapports[0]?.contenu).toContain('## Santé')
-    })
   })
 })
 
@@ -413,7 +422,12 @@ describe('rapport rédigé par l’IA (§6.3, §6.4)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Générer un rapport' }))
     await screen.findByRole('heading', { name: 'Générer un rapport' })
-    fireEvent.click(await screen.findByRole('button', { name: "Rédiger avec l'IA" }))
+    // La période par défaut ne couvre qu'hier : ces tests portent sur les notes
+    // de démonstration réparties sur deux mois, on l'élargit d'autant.
+    fireEvent.change(screen.getByLabelText('Du'), { target: { value: ilYAJours(60) } })
+    fireEvent.change(screen.getByLabelText('au'), { target: { value: jourISO() } })
+    await screen.findByText(/Contrôle chez le Dr Aubert/)
+    fireEvent.click(screen.getByRole('button', { name: "Rédiger avec l'IA" }))
     return await screen.findByRole('heading', { name: 'Ce qui va être envoyé' })
   }
 
@@ -665,15 +679,6 @@ describe('journal en calendrier', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
     expect(await screen.findByRole('table')).toBeDefined()
   })
-
-  it('respecte les filtres de catégorie', async () => {
-    await ouvrirLeCalendrier()
-    fireEvent.click(screen.getByRole('button', { name: 'Incident' }))
-    fireEvent.click(await screen.findByRole('button', { name: jourDuJour() }))
-
-    // La note du jour est une observation : filtrée sur « incident », le jour est vide.
-    expect(await screen.findByText(/Aucune note ce jour-là/)).toBeDefined()
-  })
 })
 
 describe('horodatage des notes', () => {
@@ -707,7 +712,9 @@ describe('horodatage des notes', () => {
   it('garde l’heure quand on change de jour', async () => {
     const champ = await ouvrirLaSaisie()
     fireEvent.change(champ, { target: { value: '07:15' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Hier' }))
+    fireEvent.change(screen.getByLabelText(/Date de l’observation|Date de l'observation/), {
+      target: { value: ilYAJours(1) },
+    })
 
     expect((champ as HTMLInputElement).value).toBe('07:15')
   })

@@ -96,9 +96,21 @@ Les couleurs, tailles de cible, durées de transition du §7 sont des variables 
 dans `src/index.css`. On ne réécrit jamais un `#FAF8F5` en dur dans un composant : c'est
 `var(--papier)`.
 
-Cibles tactiles : 48 px minimum, 56 px pour Écrire ou dicter / Dicter une note / Générer un rapport.
+Cibles tactiles : 48 px minimum, 56 px pour Écrire ou dicter / Dicter une note / Rédiger avec l'IA.
 Transitions : 150 ms sur les changements d'écran, rien d'autre, et `prefers-reduced-motion`
 respecté.
+
+**Un écran tient sur un écran.** L'application se consulte debout, sur un téléphone : ce qui
+demande de faire défiler pour atteindre un bouton est un défaut, pas un détail. En pratique :
+
+- un écran d'action se compose avec `<Ecran barre>` et `<BarreActions>` — la barre a un fond
+  opaque et l'écran réserve sa hauteur, sinon le contenu se lit à travers les boutons ;
+- une liste qui peut s'allonger défile **dans son propre cadre** (`max-h-[45vh] overflow-y-auto`),
+  pas en poussant la page ;
+- un détail qui s'ouvre sous une grille — le jour d'un calendrier — la chasse hors de l'écran :
+  il s'ouvre en modale ;
+- avant d'ajouter un raccourci ou un filtre, vérifier qu'il fait gagner plus qu'il ne coûte en
+  hauteur. Plusieurs ont été retirés pour cette raison (§5.3, §5.4 du brief).
 
 ---
 

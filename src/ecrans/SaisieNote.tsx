@@ -8,15 +8,19 @@ import {
   formaterJour,
   heureCourante,
   heureDe,
-  ilYAJours,
   jourDe,
   jourISO,
 } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, Ecran, EnTete } from '../ui/elements'
-import { PastillesCategorie } from '../ui/PastillesCategorie'
 import { BlocDictee } from '../ui/BlocDictee'
 
+/**
+ * `categorie` n'a plus de sélecteur : le §5.3 en demandait un, mais tout ce
+ * qu'il annonçait se lit déjà dans le texte de la note. Le champ reste au
+ * modèle, figé sur `observation`, plutôt que d'être retiré du §4 — les rapports
+ * déjà écrits s'appuient dessus.
+ */
 type Saisie = {
   date: string
   categorie: CategorieNote
@@ -92,6 +96,15 @@ export function SaisieNote({
   useEffect(() => {
     if (saisie && (dicter || noteId)) zone.current?.focus()
   }, [saisie, dicter, noteId])
+
+  // La zone part basse pour que les boutons tiennent sous elle, et suit le texte
+  // jusqu'au plafond posé en CSS, où le défilement interne prend le relais.
+  useEffect(() => {
+    const element = zone.current
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${element.scrollHeight}px`
+  }, [saisie?.contenu])
 
   useEffect(
     () => () => {
@@ -183,7 +196,6 @@ export function SaisieNote({
   }
 
   const aujourdhui = jourISO()
-  const hier = ilYAJours(1)
   const jour = jourDe(courant.date)
   const heure = heureDe(courant.date)
   // Changer de jour ne doit pas effacer l'heure déjà posée.
@@ -199,45 +211,27 @@ export function SaisieNote({
         retour={retour}
       />
 
-      <div className="flex flex-col gap-5">
-        <div>
-          <p className="m-0 mb-2 text-sm text-gris">Quand ?</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <ChoixJour
-              libelle="Aujourd'hui"
-              actif={jour === aujourdhui}
-              onClick={() => changerJour(aujourdhui)}
-            />
-            <ChoixJour libelle="Hier" actif={jour === hier} onClick={() => changerJour(hier)} />
-            <input
-              type="date"
-              value={jour}
-              max={aujourdhui}
-              onChange={(e) => changerJour(e.target.value)}
-              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
-              aria-label="Autre date"
-            />
-            <input
-              type="time"
-              value={heure}
-              onChange={(e) => modifier({ ...courant, date: combinerJourEtHeure(jour, e.target.value) })}
-              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
-              aria-label="Heure de l'observation"
-            />
-          </div>
-          {jour !== aujourdhui && jour !== hier ? (
-            <p className="mt-2 mb-0 text-sm text-gris first-letter:uppercase">
-              {formaterJour(jour)}
-            </p>
-          ) : null}
-        </div>
-
-        <div>
-          <p className="m-0 mb-2 text-sm text-gris">Quoi ?</p>
-          <PastillesCategorie
-            valeur={courant.categorie}
-            onChange={(categorie) => modifier({ ...courant, categorie })}
+      <div className="flex flex-col gap-4">
+        {/* Quand : une seule ligne, date et heure. Les raccourcis « Aujourd'hui »
+            et « Hier » en prenaient une deuxième pour deux valeurs que le sélecteur
+            de date donne déjà. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={jour}
+            max={aujourdhui}
+            onChange={(e) => changerJour(e.target.value)}
+            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            aria-label="Date de l'observation"
           />
+          <input
+            type="time"
+            value={heure}
+            onChange={(e) => modifier({ ...courant, date: combinerJourEtHeure(jour, e.target.value) })}
+            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+            aria-label="Heure de l'observation"
+          />
+          <span className="text-sm text-gris first-letter:uppercase">{formaterJour(jour)}</span>
         </div>
 
         <BlocDictee
@@ -246,15 +240,16 @@ export function SaisieNote({
           onDicte={() => setADicte(true)}
         />
 
+        {/* Basse par défaut pour que les boutons restent visibles sans défiler,
+            et grandie à la frappe jusqu'à la moitié de l'écran (§5.3). */}
         <textarea
           ref={zone}
           value={courant.contenu}
           onChange={(e) => modifier({ ...courant, contenu: e.target.value })}
           placeholder="Ce que vous avez observé…"
-          rows={12}
-          className="w-full rounded-lg bg-carte/60 p-4 text-lg ring-2 ring-encre/10 transition focus:ring-encre/40"
+          rows={5}
+          className="max-h-[50vh] w-full resize-none overflow-y-auto rounded-lg bg-carte/60 p-4 text-lg ring-2 ring-encre/10 transition focus:ring-encre/40"
         />
-
 
         <p className="m-0 h-5 text-sm text-gris" aria-live="polite">
           {enregistre ? (noteId ? 'Modifications enregistrées' : 'Saisie conservée sur cet appareil') : ''}
@@ -293,26 +288,3 @@ export function SaisieNote({
   )
 }
 
-function ChoixJour({
-  libelle,
-  actif,
-  onClick,
-}: {
-  libelle: string
-  actif: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={actif}
-      className={[
-        'rounded-full px-4 text-sm ring-2 transition',
-        actif ? 'bg-encre text-papier font-bold ring-encre' : 'text-encre ring-encre/20',
-      ].join(' ')}
-    >
-      {libelle}
-    </button>
-  )
-}

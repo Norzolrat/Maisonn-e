@@ -1,4 +1,4 @@
-import type { CategorieNote, Note } from '../db/types'
+import type { Note } from '../db/types'
 
 export type JourneeDeNotes = {
   date: string
@@ -31,16 +31,6 @@ export function grouperParJour(notes: readonly Note[]): JourneeDeNotes[] {
         (x, y) => y.date.localeCompare(x.date) || y.creeLe.localeCompare(x.creeLe),
       ),
     }))
-}
-
-/** Aucune catégorie retenue signifie « toutes » : le filtre ne cache rien par défaut. */
-export function filtrerParCategories(
-  notes: readonly Note[],
-  categories: readonly CategorieNote[],
-): Note[] {
-  if (categories.length === 0) return [...notes]
-  const retenues = new Set(categories)
-  return notes.filter((note) => retenues.has(note.categorie))
 }
 
 /** Première ligne d'une note, pour les aperçus. */

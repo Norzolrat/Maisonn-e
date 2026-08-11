@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CategorieNote, Note } from '../db/types'
-import { apercu, filtrerParCategories, grouperParJour } from './notes'
+import type { Note } from '../db/types'
+import { apercu, grouperParJour } from './notes'
 
 function note(partiel: Partial<Note> & Pick<Note, 'id' | 'date'>): Note {
   return {
@@ -62,23 +62,6 @@ describe('grouperParJour', () => {
 
     expect(journees).toHaveLength(1)
     expect(journees[0]?.date).toBe('2026-08-10')
-  })
-})
-
-describe('filtrerParCategories', () => {
-  const notes = [
-    note({ id: 'a', date: '2026-08-10', categorie: 'sante' }),
-    note({ id: 'b', date: '2026-08-10', categorie: 'incident' }),
-    note({ id: 'c', date: '2026-08-10', categorie: 'observation' }),
-  ]
-
-  it('sans catégorie retenue, ne cache rien', () => {
-    expect(filtrerParCategories(notes, [])).toHaveLength(3)
-  })
-
-  it('retient exactement les catégories demandées', () => {
-    const retenues: CategorieNote[] = ['sante', 'incident']
-    expect(filtrerParCategories(notes, retenues).map((n) => n.id)).toEqual(['a', 'b'])
   })
 })
 

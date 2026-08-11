@@ -114,15 +114,40 @@ export function EnTete({
   )
 }
 
-export function Ecran({ children }: { children: ReactNode }) {
+export function Ecran({
+  children,
+  barre = false,
+}: {
+  children: ReactNode
+  /** Réserve la hauteur de `BarreActions`. Sans cela, le contenu passe dessous. */
+  barre?: boolean
+}) {
   // `id` et `tabIndex` servent au lien d'évitement et au déplacement du focus
   // à chaque changement d'écran : sans cela, un lecteur d'écran reste sur le
   // lien qu'on vient d'activer et ne dit rien de la page qui s'est ouverte.
-  // pb-28 laisse la place au bouton de capture rapide, qui flotte au-dessus (§5.1).
   return (
-    <main id="contenu" tabIndex={-1} className="mx-auto max-w-2xl px-5 pt-8 pb-28 focus:outline-none">
+    <main
+      id="contenu"
+      tabIndex={-1}
+      className={`mx-auto max-w-2xl px-5 pt-6 focus:outline-none ${barre ? 'pb-32' : 'pb-8'}`}
+    >
       {children}
     </main>
+  )
+}
+
+/**
+ * Barre d'actions fixée en bas d'écran.
+ *
+ * Le fond est **opaque**, pas un simple flottement : le contenu défilait
+ * derrière les boutons et se lisait au travers. L'écran qui la porte réserve sa
+ * hauteur avec `<Ecran barre>`, pour que la dernière ligne reste atteignable.
+ */
+export function BarreActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-encre/10 bg-papier">
+      <div className="mx-auto flex w-full max-w-2xl gap-3 px-5 py-4">{children}</div>
+    </div>
   )
 }
 

@@ -3,7 +3,7 @@
 > Ce document décrit le **produit**. Les conventions de code sont dans `CLAUDE.md`.
 > Les deux ne se mélangent pas.
 >
-> Quatre points ont été arbitrés après la rédaction initiale et sont intégrés au corps
+> Plusieurs points ont été arbitrés après la rédaction initiale et sont intégrés au corps
 > du document. Ils sont récapitulés dans le « Journal des décisions » en fin de fichier.
 
 ---
@@ -146,7 +146,7 @@ type Rapport = {
 };
 ```
 
-La catégorie de note est l'élément central : c'est elle qui permet au rapport de s'organiser sans intervention. Elle doit donc être **choisie en un geste, avec une valeur par défaut** (`observation`) — jamais un formulaire obligatoire.
+`categorie` reste au modèle mais **ne se choisit plus** : aucun écran ne la propose, et toute note écrite depuis vaut `observation`. Le §5.3 en faisait l'élément central, celui qui devait permettre au rapport de s'organiser sans intervention ; à l'usage, elle annonçait ce que le texte de la note disait déjà, au prix d'un geste à chaque saisie. Le champ n'est pas retiré du modèle : les rapports déjà écrits s'appuient dessus, et le §6.4 y revient.
 
 `Enfant` ne porte que l'identité. Le cadre administratif, la santé, les liens familiaux et le quotidien y figuraient et en ont été retirés : c'était une seconde saisie de ce que le journal raconte déjà, et une fiche qu'on ne remplit qu'à l'arrivée vieillit sans qu'on s'en aperçoive. Ce qui doit être su se dit dans une note, qui est datée. Le niveau scolaire fait exception — il change la lecture d'une note et tient sur une ligne.
 
@@ -162,7 +162,11 @@ En bas de l'écran, un **bouton de capture rapide** persistant : appui long ou s
 ### 5.2 Fiche enfant
 Deux onglets : **Journal** et **Fiche**.
 
-**Journal** — les notes groupées par jour, du plus récent au plus ancien. Filtres par catégorie. Chargement progressif. Un jour vide n'affiche rien plutôt qu'un vide décoratif.
+**Journal** — les notes groupées par jour, du plus récent au plus ancien. Chargement progressif. Un jour vide n'affiche rien plutôt qu'un vide décoratif. Deux vues : **liste** et **calendrier**.
+
+En calendrier, le détail d'un jour s'ouvre **en modale**. Déplié sous la grille, il repoussait le calendrier hors de l'écran et obligeait à défiler pour revenir au jour suivant.
+
+Les filtres par catégorie ont été retirés : la catégorie ne se choisit plus à la saisie (§5.3), filtrer dessus ne trierait plus que du vide.
 
 **Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
 
@@ -172,18 +176,20 @@ Le tableau de bord garde son bouton **Dicter une note** (§5.1) : c'est le seul 
 
 ### 5.3 Saisie d'une note
 Un seul écran pour clavier et dictée, différence uniquement dans l'état initial.
-- Date pré-remplie à aujourd'hui, modifiable en un geste (« hier » proposé directement).
-- Catégorie en pastilles horizontales, `observation` présélectionnée.
-- Zone de texte plein écran.
+- **Date et heure sur une seule ligne**, pré-remplies à l'instant de l'ouverture. Pas de raccourcis « aujourd'hui » / « hier » : ils prenaient une ligne de plus pour deux valeurs que le sélecteur de date donne déjà.
+- **Pas de choix de catégorie.** Elle reste au modèle du §4, figée sur `observation` : ce qu'elle annonçait se lit déjà dans le texte de la note, et un formulaire de plus à chaque saisie coûtait plus qu'il ne rendait.
+- Zone de texte **basse par défaut**, pour que les boutons restent visibles sans défiler, et qui grandit à la frappe jusqu'à la moitié de l'écran.
 - Enregistrement automatique en brouillon local à chaque frappe : rien ne doit pouvoir se perdre si elle est interrompue.
 
 ### 5.4 Génération du rapport
-1. **Période** — raccourcis (mois écoulé, trimestre, depuis le dernier rapport) plus sélection libre. Ne pas imposer une sélection jour par jour.
-2. **Filtres** — catégories à inclure, et liste des notes concernées avec possibilité d'en décocher.
+1. **Période** — deux champs de date sur une ligne, **la journée d'hier par défaut**. C'est la période sur laquelle un rapport se rédige le plus souvent, et une période large fait relire des notes déjà reprises. Les raccourcis (mois écoulé, trimestre, depuis le dernier rapport) ont été retirés : trois boutons pour des valeurs que les deux champs donnent directement.
+2. **Notes** — la liste des notes de la période, décochables une à une. Une note **déjà reprise dans un rapport précédent** porte un macaron « déjà utilisée » et part **décochée** : c'est ce qui évite de la redire d'un rapport à l'autre. Plus de filtre par catégorie, qui ne se choisit plus (§5.3).
 3. **Aperçu de l'envoi** — ce qui part réellement vers l'IA, après pseudonymisation (§6.3). L'utilisatrice peut ajouter des termes à masquer avant de confirmer.
 4. **Génération** — appel IA, indicateur de progression honnête.
 5. **Relecture** — éditeur markdown côté à côte avec les notes sources, pour vérifier chaque affirmation.
 6. **Export** — `.docx` (principal) et `.pdf`. Nom de fichier : `Rapport_Prenom_2026-06.docx`.
+
+Le bouton **Rédiger avec l'IA** occupe une barre fixe en bas d'écran. **Dernier rapport** rouvre le dernier document enregistré, sans rien envoyer : c'est le seul écran du §5.4 qui fonctionne encore passerelle injoignable.
 
 ### 5.5 Réglages
 Phrase secrète, état de la synchronisation, sauvegarde chiffrée exportable en fichier, suppression d'un enfant et de ses données, restauration. Et une note en clair expliquant ce qui sort de l'appareil et quand (§2.1).
@@ -242,17 +248,17 @@ Cette limite s'est élargie avec la fiche. Tant qu'elle portait le référent AS
 
 ### 6.4 Génération du rapport
 
-Deux chemins sont offerts, et le choix se fait à chaque rapport.
+Un seul chemin : la rédaction par la passerelle.
 
 **Rédiger avec l'IA.** Les notes pseudonymisées (§6.3) sont envoyées à la passerelle OmniRoute, qui rédige le brouillon. Le chemin est contraint : un écran d'aperçu montre la charge utile réelle avant tout envoi, l'envoi est refusé si une identité y subsiste, et les identités sont restituées **localement** sur la réponse. La clé d'API n'existe que dans l'environnement du service `api`. Le modèle est configurable par `OMNIROUTE_MODELE` ; par défaut `claude/claude-sonnet-5-high`, où le suffixe d'effort remplace le réglage `effort` de l'API directe. Une génération de trimestre demande une quinzaine de secondes.
 
-**Assembler sans IA.** Les notes retenues sont réparties dans les rubriques ci-dessous, triées par date et **citées telles qu'elles ont été écrites**. Aucune phrase n'est produite par une machine : l'application range et recopie. L'invention d'un fait — « l'échec le plus grave possible » du §9 — y est impossible par construction. La rubrique « Synthèse et perspectives » reste vide, à rédiger. Ce chemin fonctionne hors ligne, sans clé, sans que rien ne sorte de l'appareil : c'est aussi le repli quand la passerelle est injoignable, ce que le §2 impose de prévoir.
+**L'assemblage local sans IA a été retiré** une fois la passerelle en service. Il rangeait les notes dans les rubriques ci-dessous et les citait telles quelles, sans qu'aucune phrase soit produite par une machine ; il servait aussi de repli hors ligne. Ce que le §2 demandait de ce côté-là tient désormais au seul bouton **Dernier rapport** (§5.4), qui rouvre le document enregistré sans rien envoyer. **Générer un rapport sans réseau n'est plus possible.**
 
-Dans les deux cas, une rubrique qu'aucune note n'alimente n'est pas remplie de généralités. Le brouillon rédigé par l'IA reste un brouillon : la relecture côte à côte avec les notes sources (§5.4) n'est pas facultative, et un brouillon tronqué est signalé comme tel plutôt que donné pour complet.
+Une rubrique qu'aucune note n'alimente n'est pas remplie de généralités. Le brouillon rédigé par l'IA reste un brouillon : la relecture côte à côte avec les notes sources (§5.4) n'est pas facultative, et un brouillon tronqué est signalé comme tel plutôt que donné pour complet.
 
 Structure fixe : **Santé — Scolarité — Développement et comportement — Socialisation — Relations familiales — Autonomie — Synthèse et perspectives**.
 
-Correspondance entre les catégories du §4 et les rubriques : `sante` → Santé ; `scolarite` → Scolarité ; `observation` et `incident` → Développement et comportement ; `activite` → Socialisation ; `famille` → Relations familiales. **« Autonomie » n'a aucune catégorie qui l'alimente** — le §4 n'en comporte pas, et deviner laquelle des observations en relève reviendrait à inventer. La rubrique est donc signalée comme non documentée.
+La correspondance entre catégories et rubriques n'opère plus : la catégorie ne se choisissant plus (§4), toute note récente vaut `observation`. C'est au modèle, et à lui seul, de répartir les notes dans les rubriques à partir de leur texte — ce que la consigne du service `api` lui demande. Les notes antérieures gardent la catégorie qu'elles portaient.
 
 Chaque note est datée, heure comprise quand elle en porte une, et le registre reste celui de ses propres notes : factuel, descriptif, non interprétatif — puisque c'est son texte.
 
@@ -323,7 +329,9 @@ Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la
 | Voie 2 de la dictée | Reconnaissance en ligne du navigateur, avec consentement | Transcription par un service Whisper auto-hébergé | Firefox n'a jamais livré la Web Speech API et la plupart des Android n'ont pas de modèle local : la voie 1 seule ne couvrait qu'une minorité d'appareils. L'audio sort de l'appareil mais reste dans l'infrastructure de l'utilisatrice, au lieu de partir chez l'éditeur du navigateur. |
 | Phrase secrète | Implicite | Facultative, et ne commande que la synchronisation | Sans elle, l'application reste entièrement locale — ce qu'elle doit savoir faire de toute façon (§2). L'imposer aurait fait payer une phrase secrète à qui ne synchronise pas. |
 | Gris de service | `#6B7688` | `#687284` | 4,33:1 sur le papier, sous le seuil de lisibilité, alors que le §7 place la lisibilité avant tout le reste. |
-| Génération du rapport | Appel à un modèle, pseudonymisé | Les deux, au choix à chaque rapport | La rédaction par l'IA passe par OmniRoute, derrière l'aperçu obligatoire du §6.3. L'assemblage local reste offert : il fonctionne hors ligne, rend l'invention d'un fait impossible par construction, et sert de repli quand la passerelle est injoignable. |
+| Génération du rapport | Appel à un modèle, pseudonymisé | Rédaction par OmniRoute uniquement | L'assemblage local a existé le temps que la passerelle soit en service, puis a été retiré. Contrepartie assumée : plus aucun rapport ne peut être produit hors ligne, seule sa relecture le reste. |
+| Catégorie de note | Choisie en un geste à chaque saisie, pastille `observation` par défaut | Plus de choix : `observation` pour toute note | Elle annonçait ce que le texte disait déjà. Le champ reste au §4 pour les rapports déjà écrits, mais le regroupement du §6.4 repose désormais entièrement sur le modèle. |
+| Densité des écrans | Non spécifiée | Le moins de défilement possible | Plusieurs écrans ne tenaient pas en entier sur un téléphone. Retraits : raccourcis de date, filtres de catégorie, sélection de catégories du rapport. Le détail d'un jour du calendrier passe en modale, et les barres d'action fixes ont un fond opaque et leur hauteur réservée. |
 | Fiche enfant | Six blocs repliables : identité, administratif, scolarité, santé, liens familiaux, quotidien | L'identité seule, plus le niveau scolaire | Les cinq autres blocs redemandaient par écrit ce que le journal date et raconte, et une fiche remplie à l'arrivée vieillit sans qu'on s'en aperçoive. Contrepartie assumée : le pseudonymiseur perd quatre des valeurs qu'il masquait automatiquement (§6.3). |
 | Statut d'accueil | Cinq types, plus un booléen `actif` | Quatre types, `inactif` compris | Les deux champs ne pouvaient que se contredire — un enfant « permanent » et non actif ne voulait rien dire — et il fallait en lire deux pour savoir si l'enfant est là. `sequentiel` et `pad` ne servaient pas. |
 | Actions de la fiche enfant | Écrire, Dicter et Générer un rapport, depuis les deux onglets | Écrire ou dicter, et Générer un rapport, sur le journal seulement | Écrire et Dicter ouvraient le même écran. Et sur l'onglet Fiche, une barre fixe recouvrait les champs en cours de modification pour proposer d'aller écrire ailleurs. |

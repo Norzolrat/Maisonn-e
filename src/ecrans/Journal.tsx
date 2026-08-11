@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
-import { LIBELLE_CATEGORIE, type CategorieNote, type Enfant, type Note } from '../db/types'
+import type { Enfant, Note } from '../db/types'
 import {
   bornesDuMois,
   compterParJour,
@@ -12,10 +12,9 @@ import {
   semainesDuMois,
 } from '../lib/calendrier'
 import { formaterJour, heureDe, jourISO } from '../lib/dates'
-import { apercu, filtrerParCategories, grouperParJour } from '../lib/notes'
+import { apercu, grouperParJour } from '../lib/notes'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, EcranVide } from '../ui/elements'
-import { FiltresCategorie } from '../ui/PastillesCategorie'
 
 const PAS = 40
 const CLE_VUE = 'maisonnee:vue-journal'
@@ -38,9 +37,13 @@ function retenirVue(vue: Vue): void {
   }
 }
 
-/** §5.2 — le journal, en liste chronologique ou en calendrier. */
+/**
+ * §5.2 — le journal, en liste chronologique ou en calendrier.
+ *
+ * Les filtres par catégorie ont été retirés : la catégorie ne se choisit plus à
+ * la saisie, filtrer dessus n'aurait plus trié que du vide.
+ */
 export function Journal({ enfant }: { enfant: Enfant }) {
-  const [filtres, setFiltres] = useState<CategorieNote[]>([])
   const [vue, setVue] = useState<Vue>(vueEnregistree)
 
   const changerVue = (suivante: Vue) => {
@@ -49,24 +52,17 @@ export function Journal({ enfant }: { enfant: Enfant }) {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <FiltresCategorie actives={filtres} onChange={setFiltres} />
-        <div role="radiogroup" aria-label="Affichage du journal" className="flex gap-2">
-          <BoutonVue libelle="Liste" actif={vue === 'liste'} onClick={() => changerVue('liste')} />
-          <BoutonVue
-            libelle="Calendrier"
-            actif={vue === 'calendrier'}
-            onClick={() => changerVue('calendrier')}
-          />
-        </div>
+    <div className="flex flex-col gap-4">
+      <div role="radiogroup" aria-label="Affichage du journal" className="flex gap-2">
+        <BoutonVue libelle="Liste" actif={vue === 'liste'} onClick={() => changerVue('liste')} />
+        <BoutonVue
+          libelle="Calendrier"
+          actif={vue === 'calendrier'}
+          onClick={() => changerVue('calendrier')}
+        />
       </div>
 
-      {vue === 'liste' ? (
-        <VueListe enfant={enfant} filtres={filtres} />
-      ) : (
-        <VueCalendrier enfant={enfant} filtres={filtres} />
-      )}
+      {vue === 'liste' ? <VueListe enfant={enfant} /> : <VueCalendrier enfant={enfant} />}
     </div>
   )
 }
@@ -106,7 +102,7 @@ function Indication() {
 
 // ── Vue liste ───────────────────────────────────────────────────────────────
 
-function VueListe({ enfant, filtres }: { enfant: Enfant; filtres: CategorieNote[] }) {
+function VueListe({ enfant }: { enfant: Enfant }) {
   const { aller } = useNavigation()
   const [limite, setLimite] = useState(PAS)
 
@@ -126,10 +122,9 @@ function VueListe({ enfant, filtres }: { enfant: Enfant; filtres: CategorieNote[
   if (notes === undefined) return <p className="text-gris">Chargement…</p>
 
   const resteAVenir = notes.length > limite
-  const visibles = filtrerParCategories(notes.slice(0, limite), filtres)
-  const journees = grouperParJour(visibles)
+  const journees = grouperParJour(notes.slice(0, limite))
 
-  if (journees.length === 0) return <JournalVide enfant={enfant} filtre={filtres.length > 0} />
+  if (journees.length === 0) return <JournalVide enfant={enfant} />
 
   return (
     <>
@@ -172,8 +167,7 @@ const INITIALES = [
   { lettre: 'D', nom: 'dimanche' },
 ] as const
 
-function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: CategorieNote[] }) {
-  const { aller } = useNavigation()
+function VueCalendrier({ enfant }: { enfant: Enfant }) {
   const [mois, setMois] = useState(() => moisDe(jourISO()))
   const [jourChoisi, setJourChoisi] = useState<string | null>(null)
 
@@ -194,17 +188,16 @@ function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: Categorie
 
   if (notes === undefined) return <p className="text-gris">Chargement…</p>
 
-  const retenues = filtrerParCategories(notes, filtres)
-  const compte = compterParJour(retenues)
+  const compte = compterParJour(notes)
   const aujourdhui = jourISO()
   const duJour = jourChoisi
-    ? retenues
+    ? notes
         .filter((n) => n.date.slice(0, 10) === jourChoisi)
         .sort((a, b) => b.date.localeCompare(a.date) || b.creeLe.localeCompare(a.creeLe))
     : []
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <Bouton
           variante="discret"
@@ -267,17 +260,75 @@ function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: Categorie
         </tbody>
       </table>
 
-      {jourChoisi === null ? (
-        <p className="m-0 text-sm text-gris">
-          Touchez un jour pour voir ses notes.
-          {compte.size === 0 ? ` Aucune note en ${formaterMois(mois)}.` : ''}
-        </p>
-      ) : (
-        <section>
-          <h3 className="m-0 mb-2 text-sm text-gris first-letter:uppercase">
-            {formaterJour(jourChoisi)}
+      <p className="m-0 text-sm text-gris">
+        Touchez un jour pour voir ses notes.
+        {compte.size === 0 ? ` Aucune note en ${formaterMois(mois)}.` : ''}
+      </p>
+
+      {/* Le détail d'un jour s'ouvre par-dessus plutôt qu'en dessous : déplié
+          sous la grille, il repoussait le calendrier hors de l'écran et obligeait
+          à défiler pour revenir au jour suivant. */}
+      {jourChoisi !== null ? (
+        <ModaleJour
+          enfant={enfant}
+          jour={jourChoisi}
+          notes={duJour}
+          onFermer={() => setJourChoisi(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function ModaleJour({
+  enfant,
+  jour,
+  notes,
+  onFermer,
+}: {
+  enfant: Enfant
+  jour: string
+  notes: readonly Note[]
+  onFermer: () => void
+}) {
+  const { aller } = useNavigation()
+  const titre = useId()
+
+  // Échap ferme, comme partout ailleurs : une modale qui ne se ferme qu'au
+  // pouce est inutilisable au clavier.
+  useEffect(() => {
+    const auClavier = (evenement: KeyboardEvent) => {
+      if (evenement.key === 'Escape') onFermer()
+    }
+    window.addEventListener('keydown', auClavier)
+    return () => window.removeEventListener('keydown', auClavier)
+  }, [onFermer])
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
+      <button
+        type="button"
+        aria-label="Fermer"
+        className="absolute inset-0 h-full w-full cursor-default"
+        onClick={onFermer}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titre}
+        className="relative flex max-h-[80vh] w-full max-w-2xl flex-col rounded-lg bg-papier p-5"
+      >
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h3 id={titre} className="m-0 text-lg font-bold first-letter:uppercase">
+            {formaterJour(jour)}
           </h3>
-          {duJour.length === 0 ? (
+          <Bouton variante="discret" onClick={onFermer}>
+            Fermer
+          </Bouton>
+        </div>
+
+        <div className="min-h-0 overflow-y-auto">
+          {notes.length === 0 ? (
             // Un jour vide n'affiche rien de décoratif (§5.2) : une phrase et une action.
             <EcranVide
               phrase={`Aucune note ce jour-là pour ${enfant.prenom}.`}
@@ -294,7 +345,7 @@ function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: Categorie
             <>
               <Indication />
               <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-                {duJour.map((note) => (
+                {notes.map((note) => (
                   <li key={note.id}>
                     <LigneNote
                       note={note}
@@ -306,8 +357,8 @@ function VueCalendrier({ enfant, filtres }: { enfant: Enfant; filtres: Categorie
               </ul>
             </>
           )}
-        </section>
-      )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -365,15 +416,11 @@ function CaseJour({
 
 // ── Commun ──────────────────────────────────────────────────────────────────
 
-function JournalVide({ enfant, filtre }: { enfant: Enfant; filtre: boolean }) {
+function JournalVide({ enfant }: { enfant: Enfant }) {
   const { aller } = useNavigation()
   return (
     <EcranVide
-      phrase={
-        filtre
-          ? `Aucune note dans cette catégorie pour ${enfant.prenom}.`
-          : `Aucune note pour ${enfant.prenom}.`
-      }
+      phrase={`Aucune note pour ${enfant.prenom}.`}
       action={
         <Bouton
           variante="principal"
@@ -413,7 +460,6 @@ function LigneNote({
           {heureDe(note.date) ? (
             <span className="font-bold text-encre">{heureDe(note.date)}</span>
           ) : null}
-          <span>{LIBELLE_CATEGORIE[note.categorie]}</span>
           {note.brouillon ? (
             // Une note dictée reste marquée jusqu'à relecture (§6.2).
             <span className="rounded-full bg-alerte/15 px-2 text-alerte">à relire</span>

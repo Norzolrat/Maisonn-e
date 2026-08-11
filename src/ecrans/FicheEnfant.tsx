@@ -3,7 +3,7 @@ import { bd } from '../db/schema'
 import { LIBELLE_TYPE_ACCUEIL } from '../db/types'
 import { age } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
-import { Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
+import { BarreActions, Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
 import { Journal } from './Journal'
 import { FicheDetail } from './FicheDetail'
 
@@ -30,7 +30,7 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
 
   return (
     <>
-      <Ecran>
+      <Ecran barre={onglet === 'journal'}>
         <EnTete
           titre={`${enfant.prenom} ${enfant.initialeNom}.`}
           sousTitre={`${age(enfant.dateNaissance)} ans · ${LIBELLE_TYPE_ACCUEIL[enfant.typeAccueil]}`}
@@ -63,26 +63,24 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
         même écran, où la dictée est de toute façon à portée de pouce.
       */}
       {onglet === 'journal' ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-5">
-          <div className="pointer-events-auto flex w-full max-w-2xl gap-3">
-            <Bouton
-              variante="principal"
-              principale
-              pleineLargeur
-              onClick={() => aller({ nom: 'note', enfantId: id })}
-            >
-              Écrire ou dicter
-            </Bouton>
-            <Bouton
-              variante="secondaire"
-              principale
-              pleineLargeur
-              onClick={() => aller({ nom: 'rapport', enfantId: id })}
-            >
-              Générer un rapport
-            </Bouton>
-          </div>
-        </div>
+        <BarreActions>
+          <Bouton
+            variante="principal"
+            principale
+            pleineLargeur
+            onClick={() => aller({ nom: 'note', enfantId: id })}
+          >
+            Écrire ou dicter
+          </Bouton>
+          <Bouton
+            variante="secondaire"
+            principale
+            pleineLargeur
+            onClick={() => aller({ nom: 'rapport', enfantId: id })}
+          >
+            Générer un rapport
+          </Bouton>
+        </BarreActions>
       ) : null}
     </>
   )

@@ -1,15 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
-import {
-  CATEGORIES,
-  LIBELLE_CATEGORIE,
-  type CategorieNote,
-  type Enfant,
-  type Note,
-} from '../db/types'
-import { formaterJour, ilYAJours, jourISO } from '../lib/dates'
-import { assemblerBrouillon } from '../lib/brouillonRapport'
+import { CATEGORIES, type Enfant, type Note } from '../db/types'
+import { formaterJour, ilYAJours } from '../lib/dates'
 import { exporterDocx, exporterPdf, MENTION_BROUILLON } from '../lib/export'
 import { apercu } from '../lib/notes'
 import {
@@ -21,43 +14,46 @@ import {
   type Envoi,
 } from '../lib/rapport'
 import { useNavigation } from '../etat/navigation'
-import { Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
+import { BarreActions, Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
 import { Markdown } from '../ui/Markdown'
 
 type Etape = 'choix' | 'apercu' | 'relecture'
 
 /**
- * §5.4 — de la période au document exporté, par deux chemins.
+ * §5.4 — de la période au document exporté.
  *
- * **Assembler sans IA** range les notes dans les rubriques du §6.4 et les cite
- * telles quelles. Rien ne sort de l'appareil, cela marche hors ligne, et
- * l'invention d'un fait est impossible par construction.
+ * Un seul chemin : la rédaction par la passerelle OmniRoute, contrainte par le
+ * §6.3. Les notes sont pseudonymisées, l'écran d'aperçu montre la charge utile
+ * réelle avant tout envoi, l'envoi est refusé si une identité subsiste, et les
+ * identités sont restituées **localement** sur la réponse. La clé d'API
+ * n'existe que côté serveur.
  *
- * **Rédiger avec l'IA** passe par la passerelle OmniRoute. Le chemin est
- * contraint par le §6.3 : les notes sont pseudonymisées, l'écran d'aperçu montre
- * la charge utile réelle avant tout envoi, l'envoi est refusé si une identité
- * subsiste, et les identités sont restituées **localement** sur la réponse. La
- * clé d'API n'existe que côté serveur.
- *
- * Les deux chemins restent offerts : la passerelle peut être injoignable, et le
- * §2 exige que l'application fonctionne sans réseau.
+ * L'assemblage local sans IA a été retiré une fois la passerelle en service. Le
+ * dernier rapport reste consultable hors ligne : c'est ce qui subsiste du repli
+ * que le §2 demandait.
  */
 export function Rapport({ enfantId }: { enfantId: string }) {
   const { aller, retour } = useNavigation()
   const enfant = useLiveQuery(async () => (await bd.enfants.get(enfantId)) ?? null, [enfantId])
-  const dernier = useLiveQuery(
-    async () =>
-      (await bd.rapports.where('enfantId').equals(enfantId).sortBy('genereLe')).at(-1) ?? null,
+  const rapports = useLiveQuery(
+    () => bd.rapports.where('enfantId').equals(enfantId).sortBy('genereLe'),
     [enfantId],
   )
+  const dernier = rapports?.at(-1) ?? null
 
-  const [debut, setDebut] = useState(() => ilYAJours(30))
-  const [fin, setFin] = useState(() => jourISO())
-  const [categories, setCategories] = useState<CategorieNote[]>([])
-  const [ecartees, setEcartees] = useState<Set<string>>(new Set())
+  // Hier par défaut : le rapport se rédige le plus souvent sur la journée qui
+  // vient de s'écouler, et une période trop large fait relire des notes déjà
+  // reprises dans un rapport précédent.
+  const [debut, setDebut] = useState(() => ilYAJours(1))
+  const [fin, setFin] = useState(() => ilYAJours(1))
+  const [basculees, setBasculees] = useState<Set<string>>(new Set())
 
   const [etape, setEtape] = useState<Etape>('choix')
   const [contenu, setContenu] = useState('')
+  /** Ce que la relecture affiche : période et notes sources du texte en cours. */
+  const [relu, setRelu] = useState<{ debut: string; fin: string; notes: readonly Note[] } | null>(
+    null,
+  )
   const [envoi, setEnvoi] = useState<Envoi | null>(null)
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -72,13 +68,32 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     [enfantId, debut, fin],
   )
 
-  const retenues = useMemo(() => {
-    const dansCategorie = (note: Note) =>
-      categories.length === 0 || categories.includes(note.categorie)
-    return (notesPeriode ?? []).filter((n) => dansCategorie(n) && !ecartees.has(n.id))
-  }, [notesPeriode, categories, ecartees])
+  /** Notes déjà reprises dans un rapport précédent, toutes périodes confondues. */
+  const dejaUtilisees = useMemo(
+    () => new Set((rapports ?? []).flatMap((r) => r.notesIds)),
+    [rapports],
+  )
 
-  if (enfant === undefined || notesPeriode === undefined) return <Ecran>Chargement…</Ecran>
+  /**
+   * Une note déjà utilisée part décochée, les autres cochées. `basculees` ne
+   * retient que les décisions contraires à ce défaut : sans quoi changer de
+   * période remettrait à zéro un tri qu'on venait de faire.
+   */
+  const estRetenue = useMemo(() => {
+    return (note: Note) => {
+      const defaut = !dejaUtilisees.has(note.id)
+      return basculees.has(note.id) ? !defaut : defaut
+    }
+  }, [dejaUtilisees, basculees])
+
+  const retenues = useMemo(
+    () => (notesPeriode ?? []).filter(estRetenue),
+    [notesPeriode, estRetenue],
+  )
+
+  if (enfant === undefined || notesPeriode === undefined || rapports === undefined) {
+    return <Ecran>Chargement…</Ecran>
+  }
   if (enfant === null) {
     return (
       <Ecran>
@@ -87,7 +102,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     )
   }
 
-  // Capturé après la garde : la fonction d'assemblage le referme sans avoir à
+  // Capturé après la garde : la fonction de préparation le referme sans avoir à
   // réaffirmer qu'il n'est pas nul.
   const courant: Enfant = enfant
 
@@ -97,20 +112,13 @@ export function Rapport({ enfantId }: { enfantId: string }) {
       enfantId,
       debut,
       fin,
-      categories: categories.length > 0 ? categories : [...CATEGORIES],
+      // Les catégories ne se choisissent plus (§5.3) : le rapport porte celles
+      // du modèle, sans quoi le champ mentirait sur ce qui a été retenu.
+      categories: [...CATEGORIES],
       notesIds: retenues.map((n) => n.id),
       contenu: texte,
       genereLe: new Date().toISOString(),
     })
-  }
-
-  /** Assemblage local : aucune requête, aucune attente, rien qui sorte. */
-  async function assembler() {
-    const brouillon = assemblerBrouillon({ enfant: courant, notes: retenues, debut, fin })
-    setContenu(brouillon)
-    setAvertissement(null)
-    setEtape('relecture')
-    await conserver(brouillon)
   }
 
   /**
@@ -136,6 +144,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
       const texte = restituer(generation.contenu, envoi.table)
       setContenu(texte)
       setAvertissement(generation.avertissement ?? null)
+      setRelu({ debut, fin, notes: retenues })
       setEtape('relecture')
       await conserver(texte)
     } catch (e) {
@@ -149,19 +158,37 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     }
   }
 
+  /**
+   * Rouvre le dernier rapport enregistré. Rien ne part sur le réseau : le texte
+   * et ses notes sources sont sur l'appareil, et c'est le seul écran du §5.4 qui
+   * fonctionne encore sans passerelle joignable.
+   */
+  async function consulter() {
+    if (!dernier) return
+    const sources = await bd.notes.bulkGet(dernier.notesIds)
+    setContenu(dernier.contenu)
+    setAvertissement(null)
+    setRelu({
+      debut: dernier.debut,
+      fin: dernier.fin,
+      notes: sources.filter((n): n is Note => n !== undefined),
+    })
+    setEtape('relecture')
+  }
+
   const titre = `${enfant.prenom} ${enfant.initialeNom}.`
 
-  if (etape === 'relecture') {
+  if (etape === 'relecture' && relu) {
     return (
       <Relecture
         prenom={enfant.prenom}
         titre={titre}
         couleur={enfant.couleur}
-        debut={debut}
-        fin={fin}
+        debut={relu.debut}
+        fin={relu.fin}
         contenu={contenu}
         avertissement={avertissement}
-        notes={retenues}
+        notes={relu.notes}
         onChange={setContenu}
         onRetour={() => aller({ nom: 'enfant', id: enfantId, onglet: 'journal' })}
       />
@@ -189,25 +216,52 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   }
 
   return (
-    <Ecran>
-      <EnTete titre="Générer un rapport" sousTitre={titre} couleur={enfant.couleur} retour={retour} />
+    <>
+      <Ecran barre>
+        <EnTete
+          titre="Générer un rapport"
+          sousTitre={titre}
+          couleur={enfant.couleur}
+          retour={retour}
+          actions={
+            dernier ? (
+              <Bouton variante="secondaire" onClick={() => void consulter()}>
+                Dernier rapport
+              </Bouton>
+            ) : undefined
+          }
+        />
 
-      <ChoixPeriode
-        debut={debut}
-        fin={fin}
-        setDebut={setDebut}
-        setFin={setFin}
-        categories={categories}
-        setCategories={setCategories}
-        notes={notesPeriode}
-        retenues={retenues}
-        ecartees={ecartees}
-        setEcartees={setEcartees}
-        finDernier={dernier?.fin}
-        onRediger={preparer}
-        onAssembler={() => void assembler()}
-      />
-    </Ecran>
+        <ChoixPeriode
+          debut={debut}
+          fin={fin}
+          setDebut={setDebut}
+          setFin={setFin}
+          notes={notesPeriode}
+          retenues={retenues}
+          estRetenue={estRetenue}
+          dejaUtilisees={dejaUtilisees}
+          onBasculer={(id) => {
+            const suivant = new Set(basculees)
+            if (suivant.has(id)) suivant.delete(id)
+            else suivant.add(id)
+            setBasculees(suivant)
+          }}
+        />
+      </Ecran>
+
+      <BarreActions>
+        <Bouton
+          variante="principal"
+          principale
+          pleineLargeur
+          desactive={retenues.length === 0}
+          onClick={preparer}
+        >
+          Rédiger avec l'IA
+        </Bouton>
+      </BarreActions>
+    </>
   )
 }
 
@@ -216,110 +270,38 @@ function ChoixPeriode(props: {
   fin: string
   setDebut: (v: string) => void
   setFin: (v: string) => void
-  categories: CategorieNote[]
-  setCategories: (v: CategorieNote[]) => void
   notes: readonly Note[]
   retenues: readonly Note[]
-  ecartees: Set<string>
-  setEcartees: (v: Set<string>) => void
-  finDernier: string | undefined
-  onRediger: () => void
-  onAssembler: () => void
+  estRetenue: (note: Note) => boolean
+  dejaUtilisees: ReadonlySet<string>
+  onBasculer: (id: string) => void
 }) {
-  const raccourcis: Array<{ libelle: string; debut: string }> = [
-    { libelle: 'Mois écoulé', debut: ilYAJours(30) },
-    { libelle: 'Trimestre', debut: ilYAJours(91) },
-    ...(props.finDernier ? [{ libelle: 'Depuis le dernier rapport', debut: props.finDernier }] : []),
-  ]
-
-  const basculer = (categorie: CategorieNote) =>
-    props.setCategories(
-      props.categories.includes(categorie)
-        ? props.categories.filter((c) => c !== categorie)
-        : [...props.categories, categorie],
-    )
-
   return (
-    <div className="flex flex-col gap-6">
-      <section>
-        <h2 className="m-0 mb-2 text-sm text-gris">Période</h2>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {raccourcis.map((r) => (
-            <button
-              key={r.libelle}
-              type="button"
-              onClick={() => {
-                props.setDebut(r.debut)
-                props.setFin(jourISO())
-              }}
-              aria-pressed={props.debut === r.debut}
-              className={`rounded-full px-4 text-sm ring-2 transition ${
-                props.debut === r.debut
-                  ? 'bg-encre text-papier font-bold ring-encre'
-                  : 'text-encre ring-encre/20'
-              }`}
-            >
-              {r.libelle}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-gris">
-            Du
-            <input
-              type="date"
-              value={props.debut}
-              max={props.fin}
-              onChange={(e) => props.setDebut(e.target.value)}
-              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-gris">
-            au
-            <input
-              type="date"
-              value={props.fin}
-              min={props.debut}
-              max={jourISO()}
-              onChange={(e) => props.setFin(e.target.value)}
-              className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
-            />
-          </label>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="m-0 mb-2 text-sm text-gris">Catégories à inclure</h2>
-        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1">
-          <button
-            type="button"
-            onClick={() => props.setCategories([])}
-            aria-pressed={props.categories.length === 0}
-            className={`shrink-0 rounded-full px-4 text-sm ring-2 transition ${
-              props.categories.length === 0
-                ? 'bg-encre text-papier font-bold ring-encre'
-                : 'text-encre ring-encre/20'
-            }`}
-          >
-            Toutes
-          </button>
-          {CATEGORIES.map((categorie) => (
-            <button
-              key={categorie}
-              type="button"
-              onClick={() => basculer(categorie)}
-              aria-pressed={props.categories.includes(categorie)}
-              className={`shrink-0 rounded-full px-4 text-sm ring-2 transition ${
-                props.categories.includes(categorie)
-                  ? 'bg-encre text-papier font-bold ring-encre'
-                  : 'text-encre ring-encre/20'
-              }`}
-            >
-              {LIBELLE_CATEGORIE[categorie]}
-            </button>
-          ))}
-        </div>
-      </section>
+    <div className="flex flex-col gap-4">
+      {/* Une seule ligne : les raccourcis de période en occupaient une deuxième
+          pour trois valeurs que les deux champs de date donnent directement. */}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gris">
+        <label className="flex items-center gap-2">
+          Du
+          <input
+            type="date"
+            value={props.debut}
+            max={props.fin}
+            onChange={(e) => props.setDebut(e.target.value)}
+            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+          />
+        </label>
+        <label className="flex items-center gap-2">
+          au
+          <input
+            type="date"
+            value={props.fin}
+            min={props.debut}
+            onChange={(e) => props.setFin(e.target.value)}
+            className="rounded-lg bg-carte/60 px-3 ring-2 ring-encre/10"
+          />
+        </label>
+      </div>
 
       <section>
         <h2 className="m-0 mb-2 text-sm text-gris">
@@ -330,68 +312,37 @@ function ChoixPeriode(props: {
         {props.notes.length === 0 ? (
           <EcranVide phrase="Aucune note sur cette période. Élargissez les dates." />
         ) : (
-          <ul className="m-0 flex max-h-80 list-none flex-col gap-2 overflow-y-auto p-0">
+          <ul className="m-0 flex max-h-[45vh] list-none flex-col gap-2 overflow-y-auto p-0">
             {[...props.notes]
               .sort((a, b) => b.date.localeCompare(a.date))
-              .map((note) => {
-                const horsCategorie =
-                  props.categories.length > 0 && !props.categories.includes(note.categorie)
-                const cochee = !props.ecartees.has(note.id) && !horsCategorie
-                return (
-                  <li key={note.id}>
-                    <label
-                      className={`flex items-start gap-3 rounded-lg bg-carte/60 p-3 ${
-                        horsCategorie ? 'opacity-40' : ''
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={cochee}
-                        disabled={horsCategorie}
-                        onChange={(e) => {
-                          const suivant = new Set(props.ecartees)
-                          if (e.target.checked) suivant.delete(note.id)
-                          else suivant.add(note.id)
-                          props.setEcartees(suivant)
-                        }}
-                        className="mt-1 h-5 w-5 shrink-0"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-sm text-gris">
-                          {formaterJour(note.date)} · {LIBELLE_CATEGORIE[note.categorie]}
-                        </span>
-                        <span className="block">{apercu(note.contenu, 160)}</span>
+              .map((note) => (
+                <li key={note.id}>
+                  <label className="flex items-start gap-3 rounded-lg bg-carte/60 p-3">
+                    <input
+                      type="checkbox"
+                      checked={props.estRetenue(note)}
+                      onChange={() => props.onBasculer(note.id)}
+                      className="mt-1 h-5 w-5 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 text-sm text-gris">
+                        {formaterJour(note.date)}
+                        {/* Une note déjà reprise ailleurs se signale et part
+                            décochée : c'est ce qui évite de la redire. */}
+                        {props.dejaUtilisees.has(note.id) ? (
+                          <span className="rounded-full bg-encre/10 px-2 text-encre">
+                            déjà utilisée
+                          </span>
+                        ) : null}
                       </span>
-                    </label>
-                  </li>
-                )
-              })}
+                      <span className="block">{apercu(note.contenu, 160)}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
           </ul>
         )}
       </section>
-
-      <div className="flex flex-col gap-2">
-        <Bouton
-          variante="principal"
-          principale
-          desactive={props.retenues.length === 0}
-          onClick={props.onRediger}
-        >
-          Rédiger avec l'IA
-        </Bouton>
-        <Bouton
-          variante="secondaire"
-          desactive={props.retenues.length === 0}
-          onClick={props.onAssembler}
-        >
-          Assembler sans IA
-        </Bouton>
-        <p className="m-0 text-sm text-gris">
-          « Rédiger avec l'IA » vous montrera exactement ce qui part avant d'envoyer quoi que ce
-          soit. « Assembler sans IA » range vos notes dans les rubriques, sur l'appareil, et
-          fonctionne hors ligne.
-        </p>
-      </div>
     </div>
   )
 }
@@ -425,8 +376,8 @@ function ApercuEnvoi(props: {
         <div role="alert" className="rounded-lg p-3 ring-2 ring-alerte">
           <p className="m-0 font-bold text-alerte">Envoi refusé : une identité subsiste.</p>
           <p className="m-0 mt-1 text-sm">
-            Encore présent dans la charge utile : {fuites.join(', ')}. Corrigez les notes concernées,
-            ou assemblez le brouillon sans IA.
+            Encore présent dans la charge utile : {fuites.join(', ')}. Corrigez les notes
+            concernées, ou écartez-les de la sélection.
           </p>
         </div>
       )}
@@ -548,9 +499,7 @@ function Relecture(props: {
               .sort((a, b) => a.date.localeCompare(b.date))
               .map((note) => (
                 <li key={note.id} className="rounded-lg bg-carte/60 p-3">
-                  <p className="m-0 text-sm text-gris">
-                    {formaterJour(note.date)} · {LIBELLE_CATEGORIE[note.categorie]}
-                  </p>
+                  <p className="m-0 text-sm text-gris">{formaterJour(note.date)}</p>
                   <p className="m-0 whitespace-pre-wrap">{note.contenu}</p>
                 </li>
               ))}

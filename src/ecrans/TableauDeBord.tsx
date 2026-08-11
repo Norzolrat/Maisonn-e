@@ -4,7 +4,7 @@ import { bd } from '../db/schema'
 import { LIBELLE_TYPE_ACCUEIL, estAccueilli, type Enfant } from '../db/types'
 import { age, formulerAnciennete, ilYAJours, joursDepuis } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
-import { Bouton, Carte, Ecran, EcranVide, EnTete } from '../ui/elements'
+import { BarreActions, Bouton, Carte, Ecran, EcranVide, EnTete } from '../ui/elements'
 
 /** §5.1 — la grille des enfants accueillis, et la capture rapide. */
 export function TableauDeBord() {
@@ -20,7 +20,7 @@ export function TableauDeBord() {
 
   return (
     <>
-      <Ecran>
+      <Ecran barre={accueillis.length > 0}>
         <EnTete
           marque
           titre="Maisonnée"
@@ -163,13 +163,11 @@ function CaptureRapide({
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center p-5">
-        <div className="pointer-events-auto w-full max-w-2xl">
-          <Bouton variante="principal" principale pleineLargeur onClick={onOuvrir}>
-            Dicter une note
-          </Bouton>
-        </div>
-      </div>
+      <BarreActions>
+        <Bouton variante="principal" principale pleineLargeur onClick={onOuvrir}>
+          Dicter une note
+        </Bouton>
+      </BarreActions>
 
       {ouvert ? (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
