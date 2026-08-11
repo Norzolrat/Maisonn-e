@@ -99,16 +99,27 @@ async function composerMarque(hauteur) {
 
 mkdirSync(SORTIE, { recursive: true })
 
+/**
+ * La part du côté qu'occupe le dessin, par usage. Seule la première de ces
+ * marges est imposée : les autres sont réglées au plus large.
+ */
 const fichiers = [
-  // Icônes maskable : Android rogne jusqu'à un cercle inscrit. Le dessin reste
-  // dans la zone sûre centrale (80 %), avec de la marge pour ne pas frôler.
+  // Maskable : Android la rogne selon le lanceur et ne garantit que le cercle
+  // inscrit à 80 %. Un dessin centré n'y tient en entier que si son côté vaut
+  // 0,8 / √2 ≈ 0,57 — la marge n'est donc pas un choix, ce qui dépasse est
+  // coupé. On reste juste au-dessus, la maison ayant ses propres coins abattus
+  // par la pente du toit.
   ['icone-maskable-512.png', 512, 0.6],
-  ['icone-512.png', 512, 0.82],
-  ['icone-192.png', 192, 0.82],
-  ['apple-touch-icon.png', 180, 0.82],
-  // Favicon : deux tailles fixes, car les navigateurs les affichent tel quel.
-  ['favicon-32.png', 32, 0.94],
-  ['favicon-16.png', 16, 0.94],
+  // Affichées telles quelles : rien ne les rogne, le dessin va au bord. Ce qui
+  // reste de crème dans les angles est la pente du toit, pas une marge.
+  ['icone-512.png', 512, 0.98],
+  ['icone-192.png', 192, 0.98],
+  // iOS arrondit les angles de la sienne : de quoi ne pas y faire mordre le
+  // dessin, sans plus.
+  ['apple-touch-icon.png', 180, 0.9],
+  // Favicon : quelques pixels de côté, chacun compte.
+  ['favicon-32.png', 32, 1],
+  ['favicon-16.png', 16, 1],
 ]
 
 for (const [nom, cote, occupation] of fichiers) {
