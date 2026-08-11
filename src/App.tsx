@@ -48,6 +48,7 @@ function Ecrans() {
           enfantId={route.enfantId}
           noteId={route.noteId}
           dicter={route.dicter}
+          jour={route.jour}
         />
       )
   }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import { LIBELLE_TYPE_ACCUEIL } from '../db/types'
@@ -10,6 +11,9 @@ import { FicheDetail } from './FicheDetail'
 /** §5.2 — deux onglets, et les actions du journal en barre basse. */
 export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'fiche' }) {
   const { aller, retour } = useNavigation()
+  // Le jour ouvert au calendrier, remonté par le journal : la barre d'actions
+  // est ici, et une note écrite depuis elle doit porter ce jour-là.
+  const [jourRetenu, setJourRetenu] = useState<string | null>(null)
   // `?? null` sépare les deux sens du `undefined` de useLiveQuery : chargement
   // en cours d'un côté, fiche introuvable de l'autre.
   const enfant = useLiveQuery(async () => (await bd.enfants.get(id)) ?? null, [id])
@@ -51,7 +55,11 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
           />
         </nav>
 
-        {onglet === 'journal' ? <Journal enfant={enfant} /> : <FicheDetail enfant={enfant} />}
+        {onglet === 'journal' ? (
+          <Journal enfant={enfant} onJourRetenu={setJourRetenu} />
+        ) : (
+          <FicheDetail enfant={enfant} />
+        )}
       </Ecran>
 
       {/*
@@ -68,7 +76,7 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
             variante="principal"
             principale
             pleineLargeur
-            onClick={() => aller({ nom: 'note', enfantId: id })}
+            onClick={() => aller({ nom: 'note', enfantId: id, jour: jourRetenu ?? undefined })}
           >
             Écrire ou dicter
           </Bouton>

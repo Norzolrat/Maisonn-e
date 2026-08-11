@@ -43,12 +43,25 @@ function retenirVue(vue: Vue): void {
  * Les filtres par catégorie ont été retirés : la catégorie ne se choisit plus à
  * la saisie, filtrer dessus n'aurait plus trié que du vide.
  */
-export function Journal({ enfant }: { enfant: Enfant }) {
+export function Journal({
+  enfant,
+  onJourRetenu,
+}: {
+  enfant: Enfant
+  /**
+   * Remonte le dernier jour ouvert au calendrier. La barre d'actions vit chez
+   * `FicheEnfant`, hors de ce composant : sans cela, « Écrire ou dicter »
+   * daterait d'aujourd'hui une note qu'on vient de demander pour un autre jour.
+   */
+  onJourRetenu?: (jour: string | null) => void
+}) {
   const [vue, setVue] = useState<Vue>(vueEnregistree)
 
   const changerVue = (suivante: Vue) => {
     setVue(suivante)
     retenirVue(suivante)
+    // La liste ne désigne aucun jour : ce qu'on avait retenu ne vaut plus.
+    if (suivante === 'liste') onJourRetenu?.(null)
   }
 
   return (
@@ -62,7 +75,11 @@ export function Journal({ enfant }: { enfant: Enfant }) {
         />
       </div>
 
-      {vue === 'liste' ? <VueListe enfant={enfant} /> : <VueCalendrier enfant={enfant} />}
+      {vue === 'liste' ? (
+        <VueListe enfant={enfant} />
+      ) : (
+        <VueCalendrier enfant={enfant} onJourRetenu={onJourRetenu} />
+      )}
     </div>
   )
 }
@@ -167,9 +184,25 @@ const INITIALES = [
   { lettre: 'D', nom: 'dimanche' },
 ] as const
 
-function VueCalendrier({ enfant }: { enfant: Enfant }) {
+function VueCalendrier({
+  enfant,
+  onJourRetenu,
+}: {
+  enfant: Enfant
+  onJourRetenu?: (jour: string | null) => void
+}) {
   const [mois, setMois] = useState(() => moisDe(jourISO()))
+  // Deux états et non un : le jour reste désigné après la fermeture de la
+  // modale, sinon écrire une note depuis la barre d'actions retomberait sur
+  // aujourd'hui alors qu'on vient d'en désigner un autre.
   const [jourChoisi, setJourChoisi] = useState<string | null>(null)
+  const [modaleOuverte, setModaleOuverte] = useState(false)
+
+  const choisir = (jour: string) => {
+    setJourChoisi(jour)
+    setModaleOuverte(true)
+    onJourRetenu?.(jour)
+  }
 
   const semaines = semainesDuMois(mois)
   // La grille déborde sur les mois voisins : on charge de la première à la
@@ -203,7 +236,7 @@ function VueCalendrier({ enfant }: { enfant: Enfant }) {
           variante="discret"
           onClick={() => {
             setMois(decalerMois(mois, -1))
-            setJourChoisi(null)
+            setModaleOuverte(false)
           }}
         >
           <span aria-hidden>←</span>
@@ -216,7 +249,7 @@ function VueCalendrier({ enfant }: { enfant: Enfant }) {
           variante="discret"
           onClick={() => {
             setMois(decalerMois(mois, 1))
-            setJourChoisi(null)
+            setModaleOuverte(false)
           }}
         >
           <span aria-hidden>→</span>
@@ -251,7 +284,7 @@ function VueCalendrier({ enfant }: { enfant: Enfant }) {
                     dansLeMois={estDansLeMois(jour, mois)}
                     aujourdhui={jour === aujourdhui}
                     choisi={jour === jourChoisi}
-                    onClick={() => setJourChoisi(jour === jourChoisi ? null : jour)}
+                    onClick={() => choisir(jour)}
                   />
                 </td>
               ))}
@@ -268,12 +301,12 @@ function VueCalendrier({ enfant }: { enfant: Enfant }) {
       {/* Le détail d'un jour s'ouvre par-dessus plutôt qu'en dessous : déplié
           sous la grille, il repoussait le calendrier hors de l'écran et obligeait
           à défiler pour revenir au jour suivant. */}
-      {jourChoisi !== null ? (
+      {modaleOuverte && jourChoisi !== null ? (
         <ModaleJour
           enfant={enfant}
           jour={jourChoisi}
           notes={duJour}
-          onFermer={() => setJourChoisi(null)}
+          onFermer={() => setModaleOuverte(false)}
         />
       ) : null}
     </div>
@@ -306,9 +339,11 @@ function ModaleJour({
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
-      <button
-        type="button"
-        aria-label="Fermer"
+      {/* Le voile ferme au doigt. Il est retiré de l'arbre d'accessibilité :
+          nommé « Fermer » comme le bouton du même nom, il faisait annoncer deux
+          fois la même action. Échap et ce bouton suffisent au clavier. */}
+      <div
+        aria-hidden
         className="absolute inset-0 h-full w-full cursor-default"
         onClick={onFermer}
       />
@@ -335,7 +370,7 @@ function ModaleJour({
               action={
                 <Bouton
                   variante="principal"
-                  onClick={() => aller({ nom: 'note', enfantId: enfant.id })}
+                  onClick={() => aller({ nom: 'note', enfantId: enfant.id, jour })}
                 >
                   Écrire une note
                 </Bouton>

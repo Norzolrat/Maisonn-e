@@ -38,10 +38,13 @@ export function SaisieNote({
   enfantId,
   noteId,
   dicter = false,
+  jour: jourDemande,
 }: {
   enfantId: string
   noteId?: string
   dicter?: boolean
+  /** Jour d'observation imposé à l'ouverture — le jour ouvert au calendrier (§5.2). */
+  jour?: string
 }) {
   const { aller, retour } = useNavigation()
   // `?? null` sépare les deux sens du `undefined` de useLiveQuery : ici il ne veut
@@ -77,21 +80,33 @@ export function SaisieNote({
       const reprise = await bd.reglages.get(cleBrouillon(enfantId))
       if (annule) return
       const valeur = reprise?.valeur as Saisie | undefined
-      setSaisie(
-        valeur ?? {
-          // Horodatée à l'instant de l'ouverture : c'est presque toujours la bonne
-          // heure, et elle reste modifiable pour une observation plus ancienne.
-          date: combinerJourEtHeure(jourISO(), heureCourante()),
-          categorie: 'observation',
-          contenu: '',
-        },
-      )
+
+      if (valeur) {
+        // Une saisie interrompue reprend telle quelle (§5.3), mais le jour
+        // demandé l'emporte : on vient de le désigner au calendrier, et rien
+        // n'est perdu puisque le texte et l'heure sont conservés.
+        setSaisie(
+          jourDemande
+            ? { ...valeur, date: combinerJourEtHeure(jourDemande, heureDe(valeur.date)) }
+            : valeur,
+        )
+        return
+      }
+
+      setSaisie({
+        // Le jour ouvert au calendrier s'il y en a un, sinon aujourd'hui.
+        // L'heure reste celle de l'ouverture : c'est presque toujours la bonne,
+        // et elle se corrige d'un geste pour une observation plus ancienne.
+        date: combinerJourEtHeure(jourDemande ?? jourISO(), heureCourante()),
+        categorie: 'observation',
+        contenu: '',
+      })
     })()
 
     return () => {
       annule = true
     }
-  }, [enfantId, noteId, saisie])
+  }, [enfantId, noteId, jourDemande, saisie])
 
   useEffect(() => {
     if (saisie && (dicter || noteId)) zone.current?.focus()

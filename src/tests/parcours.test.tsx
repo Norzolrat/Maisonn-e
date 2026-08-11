@@ -683,6 +683,53 @@ describe('journal en calendrier', () => {
     })
   })
 
+  it('date la note du jour ouvert, et non d’aujourd’hui', async () => {
+    await ouvrirLeCalendrier()
+    // Un jour sans note du mois courant : la modale y propose d'en écrire une.
+    const veille = ilYAJours(2)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(formaterJour(veille)) }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire une note' }))
+
+    const zone = await screen.findByPlaceholderText(/Ce que vous avez observé/)
+    fireEvent.change(zone, { target: { value: 'Observation de ce jour-là.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la note' }))
+
+    // Vérifié en base : on revient au journal en vue calendrier, qui n'affiche
+    // pas la ligne de la note.
+    await waitFor(async () => {
+      const note = (await bd.notes.toArray()).find((n) => n.contenu.startsWith('Observation de ce'))
+      expect(jourDe(note?.date ?? '')).toBe(veille)
+    })
+  })
+
+  it('garde le jour ouvert pour la barre d’actions, modale refermée', async () => {
+    await ouvrirLeCalendrier()
+    const veille = ilYAJours(2)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(formaterJour(veille)) }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Fermer' }))
+
+    // On vient de désigner un jour : « Écrire ou dicter » ne doit pas retomber
+    // sur aujourd'hui sous prétexte que la modale est refermée.
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
+    const champ = (await screen.findByLabelText(
+      /Date de l’observation|Date de l'observation/,
+    )) as HTMLInputElement
+    expect(champ.value).toBe(veille)
+  })
+
+  it('oublie le jour dès qu’on revient à la liste', async () => {
+    await ouvrirLeCalendrier()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(formaterJour(ilYAJours(2))) }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Fermer' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Liste' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Écrire ou dicter' }))
+    const champ = (await screen.findByLabelText(
+      /Date de l’observation|Date de l'observation/,
+    )) as HTMLInputElement
+    expect(champ.value).toBe(jourISO())
+  })
+
   it('retient la vue choisie d’une visite à l’autre', async () => {
     await ouvrirLeCalendrier()
 

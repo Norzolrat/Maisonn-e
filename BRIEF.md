@@ -166,6 +166,8 @@ Deux onglets : **Journal** et **Fiche**.
 
 En calendrier, le détail d'un jour s'ouvre **en modale**. Déplié sous la grille, il repoussait le calendrier hors de l'écran et obligeait à défiler pour revenir au jour suivant.
 
+Le dernier jour ouvert reste **désigné** une fois la modale refermée, et une note écrite ensuite le porte — depuis la modale comme depuis la barre d'actions. Sans cela, désigner un jour au calendrier puis écrire donnait une note datée d'aujourd'hui, ce qui est exactement l'inverse de ce qu'on venait de demander. Revenir à la liste, qui ne désigne aucun jour, l'oublie.
+
 Les filtres par catégorie ont été retirés : la catégorie ne se choisit plus à la saisie (§5.3), filtrer dessus ne trierait plus que du vide.
 
 **Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
@@ -176,7 +178,7 @@ Le tableau de bord garde son bouton **Dicter une note** (§5.1) : c'est le seul 
 
 ### 5.3 Saisie d'une note
 Un seul écran pour clavier et dictée, différence uniquement dans l'état initial.
-- **Date et heure sur une seule ligne**, pré-remplies à l'instant de l'ouverture. Pas de raccourcis « aujourd'hui » / « hier » : ils prenaient une ligne de plus pour deux valeurs que le sélecteur de date donne déjà.
+- **Date et heure sur une seule ligne**, pré-remplies à l'instant de l'ouverture — ou au jour désigné au calendrier, quand on vient de là (§5.2). Pas de raccourcis « aujourd'hui » / « hier » : ils prenaient une ligne de plus pour deux valeurs que le sélecteur de date donne déjà.
 - **Pas de choix de catégorie.** Elle reste au modèle du §4, figée sur `observation` : ce qu'elle annonçait se lit déjà dans le texte de la note, et un formulaire de plus à chaque saisie coûtait plus qu'il ne rendait.
 - Zone de texte **basse par défaut**, pour que les boutons restent visibles sans défiler, et qui grandit à la frappe jusqu'à la moitié de l'écran.
 - Enregistrement automatique en brouillon local à chaque frappe : rien ne doit pouvoir se perdre si elle est interrompue.

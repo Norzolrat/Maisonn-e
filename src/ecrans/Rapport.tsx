@@ -447,9 +447,11 @@ function ModaleEnvoi({ envoi, onFermer }: { envoi: Envoi; onFermer: () => void }
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
-      <button
-        type="button"
-        aria-label="Fermer"
+      {/* Le voile ferme au doigt. Il est retiré de l'arbre d'accessibilité :
+          nommé « Fermer » comme le bouton du même nom, il faisait annoncer deux
+          fois la même action. Échap et ce bouton suffisent au clavier. */}
+      <div
+        aria-hidden
         className="absolute inset-0 h-full w-full cursor-default"
         onClick={onFermer}
       />

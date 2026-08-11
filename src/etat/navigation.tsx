@@ -17,7 +17,10 @@ import {
 export type Route =
   | { nom: 'tableau' }
   | { nom: 'enfant'; id: string; onglet: 'journal' | 'fiche' }
-  | { nom: 'note'; enfantId: string; noteId?: string; dicter?: boolean }
+  // `dicter` et `jour` ne figurent pas dans l'URL : ce sont des intentions
+  // d'ouverture, pas des adresses. Rouvrir le lien doit rendre une saisie
+  // vierge, datée d'aujourd'hui.
+  | { nom: 'note'; enfantId: string; noteId?: string; dicter?: boolean; jour?: string }
   | { nom: 'rapport'; enfantId: string }
   | { nom: 'nouvelEnfant' }
   | { nom: 'reglages' }
