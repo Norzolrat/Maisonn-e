@@ -3,9 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import { LIBELLE_TYPE_ACCUEIL } from '../db/types'
 import { age } from '../lib/dates'
+import { retenirVue, vueEnregistree, type VueJournal } from '../lib/vueJournal'
 import { useNavigation } from '../etat/navigation'
 import { BarreActions, Bouton, Ecran, EcranVide, EnTete } from '../ui/elements'
-import { Journal } from './Journal'
+import { Journal, SelecteurVue } from './Journal'
 import { FicheDetail } from './FicheDetail'
 
 /** §5.2 — deux onglets, et les actions du journal en barre basse. */
@@ -14,6 +15,16 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
   // Le jour ouvert au calendrier, remonté par le journal : la barre d'actions
   // est ici, et une note écrite depuis elle doit porter ce jour-là.
   const [jourRetenu, setJourRetenu] = useState<string | null>(null)
+  // La vue du journal est tenue ici, et non dans `Journal` : son sélecteur
+  // partage la rangée des onglets, donc deux composants la lisent.
+  const [vue, setVue] = useState<VueJournal>(vueEnregistree)
+
+  const changerVue = (suivante: VueJournal) => {
+    setVue(suivante)
+    retenirVue(suivante)
+    // La liste ne désigne aucun jour : ce qu'on avait retenu ne vaut plus.
+    if (suivante === 'liste') setJourRetenu(null)
+  }
   // `?? null` sépare les deux sens du `undefined` de useLiveQuery : chargement
   // en cours d'un côté, fiche introuvable de l'autre.
   const enfant = useLiveQuery(async () => (await bd.enfants.get(id)) ?? null, [id])
@@ -42,21 +53,28 @@ export function FicheEnfant({ id, onglet }: { id: string; onglet: 'journal' | 'f
           retour={retour}
         />
 
-        <nav className="mb-6 flex gap-2" aria-label="Onglets">
-          <Onglet
-            libelle="Journal"
-            actif={onglet === 'journal'}
-            onClick={() => aller({ nom: 'enfant', id, onglet: 'journal' })}
-          />
-          <Onglet
-            libelle="Fiche"
-            actif={onglet === 'fiche'}
-            onClick={() => aller({ nom: 'enfant', id, onglet: 'fiche' })}
-          />
-        </nav>
+        {/* Une seule rangée : les onglets à gauche, le choix d'affichage à
+            droite. Empilés, ils prenaient deux lignes en haut de chaque écran
+            pour quatre boutons. */}
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <nav className="flex gap-2" aria-label="Onglets">
+            <Onglet
+              libelle="Journal"
+              actif={onglet === 'journal'}
+              onClick={() => aller({ nom: 'enfant', id, onglet: 'journal' })}
+            />
+            <Onglet
+              libelle="Fiche"
+              actif={onglet === 'fiche'}
+              onClick={() => aller({ nom: 'enfant', id, onglet: 'fiche' })}
+            />
+          </nav>
+
+          {onglet === 'journal' ? <SelecteurVue vue={vue} onChanger={changerVue} /> : null}
+        </div>
 
         {onglet === 'journal' ? (
-          <Journal enfant={enfant} onJourRetenu={setJourRetenu} />
+          <Journal enfant={enfant} vue={vue} onJourRetenu={setJourRetenu} />
         ) : (
           <FicheDetail enfant={enfant} />
         )}

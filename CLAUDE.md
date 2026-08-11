@@ -127,6 +127,10 @@ demande de faire défiler pour atteindre un bouton est un défaut, pas un détai
   `flex-1` sur chaque champ pour qu'ils fassent la même largeur, et `min-w-0` pour lever le
   `min-width: auto` des éléments flex — sans lui, un `<input type="date">` refuse de
   rétrécir sous sa taille naturelle et passe à la ligne, en désalignant la rangée ;
+- une icône ne remplace jamais un nom : elle accompagne un libellé, `aria-hidden` sur le
+  dessin et le nom en `sr-only` dans le bouton. Les icônes sont du SVG inline dans
+  `src/ui/icones.tsx` — pas de bibliothèque, pas de fichier, le §2 interdisant toute
+  ressource externe ;
 - garder les champs de saisie à la taille de police du corps. En dessous de 16 px, Safari
   zoome à la prise de focus et l'écran saute ;
 - un détail qui s'ouvre sous une grille — le jour d'un calendrier — la chasse hors de l'écran :

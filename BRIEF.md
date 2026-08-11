@@ -160,7 +160,9 @@ Grille des enfants accueillis. Chaque carte : prénom, âge, badge du type d'acc
 En bas de l'écran, un **bouton de capture rapide** persistant : appui long ou simple → choix de l'enfant → dictée immédiate. C'est le chemin le plus utilisé de toute l'application, il doit tenir en deux gestes.
 
 ### 5.2 Fiche enfant
-Deux onglets : **Journal** et **Fiche**.
+Deux onglets : **Journal** et **Fiche**, sur la **même rangée** que le choix d'affichage du journal (liste ou calendrier), placé à droite. Empilés, ils prenaient deux lignes en haut de chaque écran pour quatre boutons.
+
+Le choix d'affichage y tient par des **icônes** — trois lignes pour la liste, une grille de mois pour le calendrier — parce que deux libellés de plus ne tenaient pas sur la largeur d'un téléphone. Elles sont décoratives : chaque bouton garde son nom pour les lecteurs d'écran, conformément au §7 qui interdit l'icône à décoder.
 
 **Journal** — les notes groupées par jour, du plus récent au plus ancien. Chargement progressif. Un jour vide n'affiche rien plutôt qu'un vide décoratif. Deux vues : **liste** et **calendrier**.
 

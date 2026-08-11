@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
 import type { Enfant, Note } from '../db/types'
@@ -13,29 +13,12 @@ import {
 } from '../lib/calendrier'
 import { formaterJour, heureDe, jourISO } from '../lib/dates'
 import { apercu, grouperParJour } from '../lib/notes'
+import type { VueJournal } from '../lib/vueJournal'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, EcranVide } from '../ui/elements'
+import { IconeCalendrier, IconeListe } from '../ui/icones'
 
 const PAS = 40
-const CLE_VUE = 'maisonnee:vue-journal'
-
-type Vue = 'liste' | 'calendrier'
-
-function vueEnregistree(): Vue {
-  try {
-    return localStorage.getItem(CLE_VUE) === 'calendrier' ? 'calendrier' : 'liste'
-  } catch {
-    return 'liste'
-  }
-}
-
-function retenirVue(vue: Vue): void {
-  try {
-    localStorage.setItem(CLE_VUE, vue)
-  } catch {
-    // Stockage refusé : le choix vaut pour la session, sans être retenu.
-  }
-}
 
 /**
  * §5.2 — le journal, en liste chronologique ou en calendrier.
@@ -45,9 +28,11 @@ function retenirVue(vue: Vue): void {
  */
 export function Journal({
   enfant,
+  vue,
   onJourRetenu,
 }: {
   enfant: Enfant
+  vue: VueJournal
   /**
    * Remonte le dernier jour ouvert au calendrier. La barre d'actions vit chez
    * `FicheEnfant`, hors de ce composant : sans cela, « Écrire ou dicter »
@@ -55,31 +40,37 @@ export function Journal({
    */
   onJourRetenu?: (jour: string | null) => void
 }) {
-  const [vue, setVue] = useState<Vue>(vueEnregistree)
+  return vue === 'liste' ? (
+    <VueListe enfant={enfant} />
+  ) : (
+    <VueCalendrier enfant={enfant} onJourRetenu={onJourRetenu} />
+  )
+}
 
-  const changerVue = (suivante: Vue) => {
-    setVue(suivante)
-    retenirVue(suivante)
-    // La liste ne désigne aucun jour : ce qu'on avait retenu ne vaut plus.
-    if (suivante === 'liste') onJourRetenu?.(null)
-  }
-
+/**
+ * Le choix liste / calendrier, rendu par `FicheEnfant` : il partage la rangée
+ * des onglets Journal et Fiche, pour ne pas prendre une deuxième ligne en haut
+ * de chaque écran. D'où les icônes — deux libellés de plus n'y tenaient pas.
+ */
+export function SelecteurVue({
+  vue,
+  onChanger,
+}: {
+  vue: VueJournal
+  onChanger: (vue: VueJournal) => void
+}) {
   return (
-    <div className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Affichage du journal" className="flex gap-2">
-        <BoutonVue libelle="Liste" actif={vue === 'liste'} onClick={() => changerVue('liste')} />
-        <BoutonVue
-          libelle="Calendrier"
-          actif={vue === 'calendrier'}
-          onClick={() => changerVue('calendrier')}
-        />
-      </div>
-
-      {vue === 'liste' ? (
-        <VueListe enfant={enfant} />
-      ) : (
-        <VueCalendrier enfant={enfant} onJourRetenu={onJourRetenu} />
-      )}
+    <div role="radiogroup" aria-label="Affichage du journal" className="flex gap-2">
+      <BoutonVue libelle="Liste" actif={vue === 'liste'} onClick={() => onChanger('liste')}>
+        <IconeListe />
+      </BoutonVue>
+      <BoutonVue
+        libelle="Calendrier"
+        actif={vue === 'calendrier'}
+        onClick={() => onChanger('calendrier')}
+      >
+        <IconeCalendrier />
+      </BoutonVue>
     </div>
   )
 }
@@ -88,10 +79,12 @@ function BoutonVue({
   libelle,
   actif,
   onClick,
+  children,
 }: {
   libelle: string
   actif: boolean
   onClick: () => void
+  children: ReactNode
 }) {
   return (
     <button
@@ -99,11 +92,13 @@ function BoutonVue({
       role="radio"
       aria-checked={actif}
       onClick={onClick}
-      className={`rounded-lg px-4 text-sm ring-2 transition ${
-        actif ? 'bg-encre text-papier font-bold ring-encre' : 'text-encre ring-encre/20'
+      className={`inline-flex w-12 items-center justify-center rounded-lg ring-2 transition ${
+        actif ? 'bg-encre text-papier ring-encre' : 'text-encre ring-encre/20'
       }`}
     >
-      {libelle}
+      {children}
+      {/* L'icône est décorative : c'est ce libellé qui nomme le bouton (§7). */}
+      <span className="sr-only">{libelle}</span>
     </button>
   )
 }
