@@ -61,6 +61,7 @@ export function EnTete({
   couleur,
   retour,
   actions,
+  marque = false,
 }: {
   titre: string
   sousTitre?: string
@@ -68,6 +69,8 @@ export function EnTete({
   couleur?: string
   retour?: () => void
   actions?: ReactNode
+  /** Affiche la marque à gauche du titre. Réservé au tableau de bord. */
+  marque?: boolean
 }) {
   return (
     <header className="mb-6">
@@ -86,9 +89,24 @@ export function EnTete({
       ) : null}
 
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="m-0 text-3xl font-bold">{titre}</h1>
-          {sousTitre ? <p className="mt-1 mb-0 text-gris">{sousTitre}</p> : null}
+        <div className="flex items-center gap-3">
+          {marque ? (
+            // Décorative : le titre juste à côté dit déjà le nom, un lecteur
+            // d'écran n'a pas à l'entendre deux fois. Le fond clair du dessin
+            // est assumé comme une pastille, lisible dans les deux thèmes.
+            <img
+              src="/logo.png"
+              alt=""
+              aria-hidden
+              width={44}
+              height={44}
+              className="shrink-0 rounded-lg"
+            />
+          ) : null}
+          <div>
+            <h1 className="m-0 text-3xl font-bold">{titre}</h1>
+            {sousTitre ? <p className="mt-1 mb-0 text-gris">{sousTitre}</p> : null}
+          </div>
         </div>
         {actions}
       </div>

@@ -22,6 +22,7 @@ export function TableauDeBord() {
     <>
       <Ecran>
         <EnTete
+          marque
           titre="Maisonnée"
           sousTitre={
             accueillis.length > 0
