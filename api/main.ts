@@ -1,9 +1,9 @@
 /**
  * Micro-API — le seul composant serveur du projet.
  *
- * Phase 3 : une unique route, `/api/rapport`, qui relaie vers l'API Anthropic.
- * Elle est la seule détentrice de la clé (§2, §6.4) : la clé n'existe ni dans le
- * bundle client, ni dans une étape de build, ni dans un fichier versionné.
+ * Phase 3 : une unique route, `/api/rapport`, qui relaie vers la passerelle
+ * OmniRoute. Elle est la seule détentrice de la clé (§2, §6.4) : la clé n'existe
+ * ni dans le bundle client, ni dans une étape de build, ni dans un fichier versionné.
  *
  * Elle ne journalise aucun corps de requête et ne persiste rien (§2.1). Les
  * routes d'authentification et de synchronisation arriveront en phase 4.
@@ -12,7 +12,6 @@
  */
 
 import { Hono } from 'npm:hono@^4.13.1'
-import Anthropic from 'npm:@anthropic-ai/sdk@^0.116.0'
 import {
   compteExiste,
   creerCompte,
@@ -27,7 +26,22 @@ import {
   type Enveloppe,
 } from './donnees.ts'
 
-const MODELE = 'claude-sonnet-5'
+/**
+ * Passerelle OmniRoute, compatible OpenAI (`POST /v1/chat/completions`).
+ *
+ * L'URL n'est pas un secret et vaut comme valeur par défaut ; la clé, elle,
+ * n'existe que dans l'environnement de ce service. Le modèle est configurable
+ * sans toucher au code : la passerelle expose aussi bien des alias `auto/*`
+ * que des modèles nommés, et le suffixe d'effort (`-low` … `-xhigh`) remplace
+ * l'`output_config.effort` que portait l'appel direct.
+ */
+const OMNIROUTE_URL = (Deno.env.get('OMNIROUTE_URL') || 'https://ia.sa-info.fr').replace(/\/+$/, '')
+const MODELE = Deno.env.get('OMNIROUTE_MODELE') || 'claude/claude-sonnet-5-high'
+
+/** Un rapport de trimestre demande une quinzaine de secondes ; la marge couvre
+ *  une passerelle lente ou un modèle qui réfléchit longuement. */
+const DELAI_GENERATION_MS = 180_000
+
 const CATEGORIES = ['observation', 'sante', 'scolarite', 'famille', 'incident', 'activite'] as const
 
 type Categorie = (typeof CATEGORIES)[number]
@@ -65,6 +79,7 @@ Règles impératives :
 - Registre professionnel et factuel. Décris ce qui a été observé, pas ce que tu en déduis. Quand une note rapporte une hypothèse ou une impression, présente-la explicitement comme telle ("l'assistante familiale observe que...", "il semble que...").
 - Rattache les faits marquants à leur date.
 - Les identités sont remplacées par des jetons entre crochets : [ENFANT], [REFERENT], [SERVICE], [ETABLISSEMENT], [MEDECIN], [AUTRE_1]... Réutilise-les tels quels, à l'identique. N'invente jamais de prénom ni de nom, et ne cherche pas à deviner ce que masque un jeton.
+- Le genre de l'enfant ne t'est pas donné. N'écris jamais "il/elle", "revenu(e)" ni aucun doublet de ce genre : si les notes rendent l'accord évident, suis-le ; sinon tourne la phrase pour l'éviter, en reprenant [ENFANT] comme sujet ou en nominalisant.
 - Écris en français, en markdown simple : titres de niveau 2, paragraphes, listes à puces. Pas de tableau, pas de titre de niveau 1.
 - Ne rédige ni introduction, ni conclusion en dehors de la rubrique "Synthèse et perspectives".`
 
@@ -127,6 +142,46 @@ Type d'accueil : ${demande.typeAccueil}. Âge de l'enfant : ${demande.age} ans.
 Notes, groupées par catégorie et triées par date :
 
 ${corps}`
+}
+
+/**
+ * Extrait le texte d'une réponse OpenAI.
+ *
+ * La passerelle ignore `stream: false` sur une partie de ses alias et répond
+ * alors en `text/event-stream` — constaté, pas supposé. Plutôt que d'interdire
+ * ces modèles, on recolle les fragments : la route reste utilisable quel que
+ * soit le modèle configuré, et le client continue de recevoir un seul JSON.
+ */
+function extraireContenu(brut: string): { contenu: string; tronque: boolean } | { refus: true } {
+  const texte = brut.trim()
+
+  if (texte.startsWith('data:')) {
+    let contenu = ''
+    let tronque = false
+    for (const ligne of texte.split('\n')) {
+      if (!ligne.startsWith('data:')) continue
+      const charge = ligne.slice(5).trim()
+      if (charge === '' || charge === '[DONE]') continue
+      try {
+        const bloc = JSON.parse(charge)
+        const choix = bloc?.choices?.[0]
+        const morceau = choix?.delta?.content ?? choix?.message?.content
+        if (typeof morceau === 'string') contenu += morceau
+        if (choix?.finish_reason === 'length') tronque = true
+      } catch {
+        // Fragment incomplet ou commentaire de flux : sans conséquence.
+      }
+    }
+    return { contenu: contenu.trim(), tronque }
+  }
+
+  const reponse = JSON.parse(texte)
+  const choix = reponse?.choices?.[0]
+  if (typeof choix?.message?.refusal === 'string' && choix.message.refusal !== '') {
+    return { refus: true }
+  }
+  const contenu = typeof choix?.message?.content === 'string' ? choix.message.content.trim() : ''
+  return { contenu, tronque: choix?.finish_reason === 'length' }
 }
 
 const app = new Hono()
@@ -291,10 +346,10 @@ app.post('/api/transcription', async (c) => {
 })
 
 app.post('/api/rapport', async (c) => {
-  const cle = Deno.env.get('ANTHROPIC_API_KEY')
+  const cle = Deno.env.get('OMNIROUTE_API_KEY')
   if (!cle) {
     return c.json(
-      { erreur: "La clé d'API n'est pas configurée sur le serveur. Renseignez ANTHROPIC_API_KEY." },
+      { erreur: "La clé d'API n'est pas configurée sur le serveur. Renseignez OMNIROUTE_API_KEY." },
       503,
     )
   }
@@ -312,43 +367,74 @@ app.post('/api/rapport', async (c) => {
   }
 
   try {
-    const client = new Anthropic({ apiKey: cle })
-    const reponse = await client.messages.create({
-      model: MODELE,
-      max_tokens: 16000,
-      system: CONSIGNE,
-      thinking: { type: 'adaptive' },
-      output_config: { effort: 'high' },
-      messages: [{ role: 'user', content: composerMessage(demande) }],
+    const reponse = await fetch(`${OMNIROUTE_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${cle}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODELE,
+        stream: false,
+        max_tokens: 16000,
+        messages: [
+          { role: 'system', content: CONSIGNE },
+          { role: 'user', content: composerMessage(demande) },
+        ],
+      }),
+      signal: AbortSignal.timeout(DELAI_GENERATION_MS),
     })
 
-    if (reponse.stop_reason === 'refusal') {
+    const brut = await reponse.text()
+
+    if (!reponse.ok) {
+      // Le corps d'erreur de la passerelle peut citer la requête : on ne
+      // journalise que le statut (§2.1).
+      console.error('Échec de génération : passerelle', reponse.status)
+      return c.json(
+        {
+          erreur:
+            reponse.status === 401 || reponse.status === 403
+              ? "La clé d'API est refusée par la passerelle."
+              : "La génération a échoué. Vos notes sont intactes sur l'appareil.",
+        },
+        502,
+      )
+    }
+
+    const resultat = extraireContenu(brut)
+
+    if ('refus' in resultat) {
       return c.json({ erreur: 'La génération a été refusée. Réessayez ou rédigez à la main.' }, 502)
     }
 
-    const contenu = reponse.content
-      .filter((bloc) => bloc.type === 'text')
-      .map((bloc) => bloc.text)
-      .join('\n')
-      .trim()
-
-    if (contenu === '') {
+    if (resultat.contenu === '') {
       return c.json({ erreur: 'La génération est revenue vide. Réessayez.' }, 502)
     }
 
-    return c.json({ contenu })
+    // Tronqué, le brouillon s'arrête au milieu d'une rubrique. Mieux vaut le
+    // rendre avec l'avertissement que le laisser passer pour complet.
+    return c.json(
+      resultat.tronque
+        ? { contenu: resultat.contenu, avertissement: 'Le brouillon a été tronqué : réduisez la période ou le nombre de notes.' }
+        : { contenu: resultat.contenu },
+    )
   } catch (erreur) {
     // On ne journalise ni la requête ni la réponse (§2.1). Le nom de la classe
-    // d'erreur et le code HTTP suffisent à diagnostiquer — « AuthenticationError
-    // 401 » se lit sans qu'aucune note ait été conservée.
-    const classe = erreur?.constructor?.name ?? 'inconnu'
-    const statut = (erreur as { status?: unknown })?.status
-    console.error(
-      'Échec de génération :',
-      classe,
-      typeof statut === 'number' ? String(statut) : '',
+    // d'erreur suffit à diagnostiquer — « TimeoutError » ou « TypeError » se lit
+    // sans qu'aucune note ait été conservée.
+    const nom = (erreur as { name?: unknown })?.name
+    console.error('Échec de génération :', typeof nom === 'string' ? nom : 'inconnu')
+
+    return c.json(
+      {
+        erreur:
+          nom === 'TimeoutError'
+            ? "La génération a dépassé le délai d'attente. Réessayez sur une période plus courte."
+            : "La génération a échoué. Vos notes sont intactes sur l'appareil.",
+      },
+      502,
     )
-    return c.json({ erreur: "La génération a échoué. Vos notes sont intactes sur l'appareil." }, 502)
   }
 })
 

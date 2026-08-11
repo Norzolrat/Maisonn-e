@@ -95,6 +95,13 @@ export function apercuEnvoi(charge: ChargeRapport): string {
 
 export class ErreurGeneration extends Error {}
 
+export type Generation = {
+  contenu: string
+  /** Présent quand le modèle a été coupé avant la fin : le brouillon s'arrête
+   *  au milieu d'une rubrique et ne doit pas passer pour complet. */
+  avertissement?: string
+}
+
 /**
  * Appelle la micro-API, en même origine. La clé d'API n'existe que de l'autre
  * côté : elle n'est jamais dans ce bundle, y compris temporairement (§9).
@@ -102,7 +109,7 @@ export class ErreurGeneration extends Error {}
 export async function genererRapport(
   charge: ChargeRapport,
   options: { signal?: AbortSignal } = {},
-): Promise<string> {
+): Promise<Generation> {
   let reponse: Response
   try {
     reponse = await fetch('/api/rapport', {
@@ -119,7 +126,11 @@ export async function genererRapport(
   }
 
   const charge_reponse: unknown = await reponse.json().catch(() => null)
-  const corps = (charge_reponse ?? {}) as { contenu?: unknown; erreur?: unknown }
+  const corps = (charge_reponse ?? {}) as {
+    contenu?: unknown
+    erreur?: unknown
+    avertissement?: unknown
+  }
 
   if (!reponse.ok) {
     throw new ErreurGeneration(
@@ -133,7 +144,9 @@ export async function genererRapport(
     throw new ErreurGeneration('La génération est revenue vide. Réessayez.')
   }
 
-  return corps.contenu
+  return typeof corps.avertissement === 'string'
+    ? { contenu: corps.contenu, avertissement: corps.avertissement }
+    : { contenu: corps.contenu }
 }
 
 /** Remet les identités en place, **localement** (§6.3). */

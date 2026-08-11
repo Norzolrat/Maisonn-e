@@ -75,7 +75,11 @@ services:
       DENO_DIR: /deno-dir
       # Seul endroit du projet où cette clé existe (§2, §6.4). Elle n'est
       # injectée ni dans le service `web`, ni dans une étape de build du front.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      # L'URL et le modèle ne sont pas des secrets : ils n'ont de valeur par
+      # défaut dans le code que pour éviter une configuration muette.
+      OMNIROUTE_URL: ${OMNIROUTE_URL:-https://ia.sa-info.fr}
+      OMNIROUTE_MODELE: ${OMNIROUTE_MODELE:-claude/claude-sonnet-5-high}
       DATABASE_URL: postgres://${POSTGRES_USER:-maisonnee}:${POSTGRES_PASSWORD:-}@db:5432/${POSTGRES_DB:-maisonnee}
       # Passez à 0 une fois votre phrase secrète créée : plus personne ne pourra
       # alors revendiquer le compte sur ce serveur.

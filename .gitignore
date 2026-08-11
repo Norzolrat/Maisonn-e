@@ -23,3 +23,6 @@ dist-ssr/
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Artefacts du service worker en développement (vite-plugin-pwa)
+dev-dist
