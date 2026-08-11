@@ -1,10 +1,65 @@
 // `defineConfig` vient de vitest/config (et non de vite) : c'est ce qui rend la
 // section `test` ci-dessous typée, sans avoir à maintenir un second fichier de
 // configuration où les plugins finiraient par diverger.
-import { defineConfig } from 'vitest/config'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type Plugin } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * Les icônes vivent dans `public/` et gardent donc une URL fixe : le manifeste
+ * et les balises de `index.html` les désignent par leur nom, elles ne peuvent
+ * pas recevoir d'empreinte comme le reste du bundle.
+ *
+ * Un navigateur qui en tient une copie n'a alors aucune raison de la redemander,
+ * et l'icône posée sur l'écran d'accueil reste celle de l'installation — Android
+ * la capture une fois et ne la relit jamais. Changer le dessin ne changeait rien.
+ *
+ * On calcule donc une empreinte du contenu réel des icônes et on l'ajoute en
+ * paramètre. Le dessin change, l'URL change, l'installation reprend la neuve.
+ */
+const ICONES = [
+  'icone-192.png',
+  'icone-512.png',
+  'icone-maskable-512.png',
+  'apple-touch-icon.png',
+  'favicon-32.png',
+  'favicon-16.png',
+]
+
+const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url))
+
+function empreinteDesIcones(): string {
+  const empreinte = createHash('sha256')
+  for (const nom of ICONES) {
+    try {
+      empreinte.update(readFileSync(PUBLIC + nom))
+    } catch {
+      // Icône pas encore générée : `npm run icones` ne doit pas être un
+      // prérequis pour démarrer le serveur de développement.
+      empreinte.update(nom)
+    }
+  }
+  return empreinte.digest('hex').slice(0, 8)
+}
+
+const VERSION_ICONES = empreinteDesIcones()
+
+/** Ajoute l'empreinte aux icônes déclarées dans `index.html`. */
+function versionnerLesIcones(): Plugin {
+  return {
+    name: 'maisonnee:version-des-icones',
+    transformIndexHtml(html) {
+      return html.replace(
+        /(href=")\/(favicon-16\.png|favicon-32\.png|apple-touch-icon\.png)(")/g,
+        `$1/$2?v=${VERSION_ICONES}$3`,
+      )
+    },
+  }
+}
 
 // Nom d'hôte public du tunnel (Cloudflare, ngrok…), s'il y en a un. Il ne sert plus
 // qu'au rechargement à chaud : le websocket tenterait sinon ws://…:5173 alors que le
@@ -15,6 +70,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    versionnerLesIcones(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon-32.png', 'favicon-16.png', 'apple-touch-icon.png'],
@@ -31,10 +87,10 @@ export default defineConfig({
         background_color: '#FAF8F5',
         theme_color: '#FAF8F5',
         icons: [
-          { src: '/icone-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icone-512.png', sizes: '512x512', type: 'image/png' },
+          { src: `/icone-192.png?v=${VERSION_ICONES}`, sizes: '192x192', type: 'image/png' },
+          { src: `/icone-512.png?v=${VERSION_ICONES}`, sizes: '512x512', type: 'image/png' },
           {
-            src: '/icone-maskable-512.png',
+            src: `/icone-maskable-512.png?v=${VERSION_ICONES}`,
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -50,6 +106,9 @@ export default defineConfig({
         // index.html par le service worker : la synchronisation et la génération
         // de rapport échoueraient avec un message incompréhensible.
         navigateFallbackDenylist: [/^\/api\//],
+        // Le `?v=` posé sur les icônes ne doit pas les faire manquer le
+        // précache : sans cela, hors ligne, elles partiraient sur le réseau.
+        ignoreURLParametersMatching: [/^v$/],
         cleanupOutdatedCaches: true,
       },
       devOptions: {

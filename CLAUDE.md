@@ -158,6 +158,13 @@ une empreinte dans son nom à chaque build, donc une URL neuve qu'aucun cache ne
 `public/` reste réservé à ce qui est désigné par son nom depuis l'extérieur du bundle :
 favicons, icônes du manifeste PWA. `npm run icones` écrit aux deux endroits en conséquence.
 
+Ces icônes-là ne peuvent pas porter d'empreinte dans leur nom — le manifeste et `index.html`
+les désignent nommément. `vite.config.ts` calcule donc une empreinte de leur **contenu** et
+l'ajoute en paramètre (`/icone-192.png?v=…`). Sans elle, l'icône posée sur l'écran d'accueil
+reste celle de l'installation : Android la capture une fois et ne la relit jamais, même
+après réinstallation si le fichier est encore en cache. Le `?v=` est neutralisé côté service
+worker par `ignoreURLParametersMatching`, pour que le précache réponde quand même hors ligne.
+
 ---
 
 ## Sécurité — les règles qui ne se négocient pas
