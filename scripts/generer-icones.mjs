@@ -23,6 +23,19 @@ const SOURCE = join(RACINE, 'assets', 'logo.png')
 const SORTIE = join(RACINE, 'public')
 
 /**
+ * La marque ne va **pas** dans `public/`, contrairement aux icônes.
+ *
+ * Un fichier de `public/` est servi tel quel, à une URL fixe : le navigateur qui
+ * en tient une copie continue de l'afficher, et changer le dessin ne change rien
+ * à l'écran. Importée depuis le code, elle reçoit une empreinte dans son nom à
+ * chaque build — une autre image est une autre URL, qu'aucun cache ne peut avoir.
+ *
+ * Les icônes, elles, doivent garder une URL fixe : le manifeste et les balises
+ * de `index.html` les désignent par leur nom.
+ */
+const SORTIE_MARQUE = join(RACINE, 'src', 'ui')
+
+/**
  * Fond des icônes. Il vaut le crème dont la maison est remplie : l'icône se lit
  * alors comme une seule forme, son contour sombre et ses barres colorées posés
  * sur un aplat continu, plutôt que comme un dessin collé sur une plaque.
@@ -108,8 +121,8 @@ for (const [nom, cote, occupation] of fichiers) {
 // 256 de haut pour rester nette sur un écran à forte densité, affichée bien plus
 // petite — les dimensions à poser sur la balise sont celles annoncées ici.
 const marque = await composerMarque(256)
-await sharp(marque.donnees).toFile(join(SORTIE, 'logo.png'))
+await sharp(marque.donnees).toFile(join(SORTIE_MARQUE, 'logo.png'))
 console.log(
-  `public/logo.png  ${marque.largeur}×${marque.hauteur}  (${marque.donnees.length} octets)` +
+  `src/ui/logo.png  ${marque.largeur}×${marque.hauteur}  (${marque.donnees.length} octets)` +
     `  — rapport ${(marque.largeur / marque.hauteur).toFixed(4)}`,
 )

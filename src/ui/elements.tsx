@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react'
+// Importée et non lue depuis `public/` : le bundle lui donne un nom portant
+// une empreinte, donc une URL neuve à chaque fois que le dessin change.
+import dessinMarque from './logo.png'
 import { IconeMaison } from './icones'
 
 type VarianteBouton = 'principal' | 'secondaire' | 'discret' | 'danger'
@@ -134,7 +137,7 @@ export function EnTete({
             // tire le rapport et réserve la place avant même de l'avoir chargé,
             // pendant que la hauteur CSS commande la taille réelle.
             <img
-              src="/logo.png"
+              src={dessinMarque}
               alt=""
               aria-hidden
               width={245}

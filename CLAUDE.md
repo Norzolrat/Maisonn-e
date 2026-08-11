@@ -150,6 +150,14 @@ Les classes utilitaires maison (`sans-impression`, `sans-tactile`, `zone-impress
 déclarées dans `src/index.css`, hors de tout `@layer` — c'est ce qui leur fait gagner la
 cascade contre les utilitaires Tailwind, sans `!important`.
 
+**Une image que le code affiche s'importe, elle ne se lit pas depuis `public/`.** Un fichier
+de `public/` garde une URL fixe : le navigateur qui en tient une copie continue de
+l'afficher, et changer le dessin ne change rien à l'écran — un appareil déjà installé peut
+rester des semaines sur l'ancienne. Importée (`import dessin from './logo.png'`), elle reçoit
+une empreinte dans son nom à chaque build, donc une URL neuve qu'aucun cache ne peut avoir.
+`public/` reste réservé à ce qui est désigné par son nom depuis l'extérieur du bundle :
+favicons, icônes du manifeste PWA. `npm run icones` écrit aux deux endroits en conséquence.
+
 ---
 
 ## Sécurité — les règles qui ne se négocient pas
