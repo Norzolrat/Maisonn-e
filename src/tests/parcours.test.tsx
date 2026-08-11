@@ -231,9 +231,13 @@ describe('ajouter un enfant', () => {
 
     fireEvent.change(await screen.findByLabelText(/Prénom/), { target: { value: 'Camille' } })
     fireEvent.change(screen.getByLabelText(/Initiale du nom/), { target: { value: 'D' } })
-    fireEvent.change(screen.getByLabelText(/Date de naissance/), {
-      target: { value: '2018-05-04' },
-    })
+
+    // La date se choisit en trois listes : une naissance est à cent mois en
+    // arrière, et le calendrier du navigateur y demandait cent gestes (§5.2).
+    fireEvent.change(screen.getByLabelText(/Date de naissance — année/), { target: { value: '2018' } })
+    fireEvent.change(screen.getByLabelText(/Date de naissance — mois/), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText(/Date de naissance — jour/), { target: { value: '4' } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Créer la fiche' }))
 
     await waitFor(async () => {
@@ -241,8 +245,48 @@ describe('ajouter un enfant', () => {
       expect(camille).toBeDefined()
       expect(camille?.initialeNom).toBe('D')
       expect(camille?.typeAccueil).toBe('permanent')
+      expect(camille?.dateNaissance).toBe('2018-05-04')
       // Les trois premières couleurs sont prises par le jeu de démonstration.
       expect(camille?.couleur).toBe('#3B5FA8')
+    })
+  })
+})
+
+describe('choix d’une date lointaine (§5.2)', () => {
+  async function ouvrirLaFiche() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Fiche' }))
+    await screen.findByLabelText(/Prénom/)
+  }
+
+  it('atteint une année lointaine en un geste', async () => {
+    await ouvrirLaFiche()
+
+    // Lucas est né en 2017 : le calendrier du navigateur aurait demandé une
+    // centaine de retours en arrière, mois par mois.
+    const annees = screen.getByLabelText(/Date de naissance — année/) as HTMLSelectElement
+    expect((annees.value)).toBe('2017')
+    expect([...annees.options].map((o) => o.value)).toContain('2001')
+
+    fireEvent.change(annees, { target: { value: '2015' } })
+    await waitFor(async () => {
+      const lucas = await bd.enfants.get('demo-lucas')
+      expect(lucas?.dateNaissance).toBe('2015-03-14')
+    })
+  })
+
+  it('ramène le jour au dernier du mois plutôt que de déborder', async () => {
+    await ouvrirLaFiche()
+
+    fireEvent.change(screen.getByLabelText(/Date de naissance — jour/), { target: { value: '31' } })
+    fireEvent.change(screen.getByLabelText(/Date de naissance — mois/), { target: { value: '2' } })
+
+    // Un 31 février serait reporté au 2 ou 3 mars par le navigateur : la date
+    // enregistrée ne serait plus celle qu'on vient de choisir.
+    await waitFor(async () => {
+      const lucas = await bd.enfants.get('demo-lucas')
+      expect(lucas?.dateNaissance).toBe('2017-02-28')
     })
   })
 })
@@ -637,7 +681,16 @@ describe('accessibilité (§8, phase 5)', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Ajouter un enfant' }))
 
-    for (const etiquette of [/Prénom/, /Initiale du nom/, /Date de naissance/, /Type d’accueil|Type d'accueil/]) {
+    for (const etiquette of [
+      /Prénom/,
+      /Initiale du nom/,
+      // Chacune des trois listes de date porte son propre nom : « Jour » seul
+      // ne dirait pas de quelle date il s'agit.
+      /Date de naissance — jour/,
+      /Date de naissance — mois/,
+      /Date de naissance — année/,
+      /Type d’accueil|Type d'accueil/,
+    ]) {
       expect(screen.getByLabelText(etiquette)).toBeDefined()
     }
   })

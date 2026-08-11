@@ -131,6 +131,10 @@ demande de faire défiler pour atteindre un bouton est un défaut, pas un détai
   dessin et le nom en `sr-only` dans le bouton. Les icônes sont du SVG inline dans
   `src/ui/icones.tsx` — pas de bibliothèque, pas de fichier, le §2 interdisant toute
   ressource externe ;
+- une date **proche** se saisit avec le sélecteur natif (`ChampTexte type="date"`), une date
+  **lointaine** avec `ChampDate`, qui la découpe en jour / mois / année. Le calendrier du
+  navigateur s'ouvre sur le mois courant : excellent pour hier, inutilisable pour une date
+  de naissance ;
 - garder les champs de saisie à la taille de police du corps. En dessous de 16 px, Safari
   zoome à la prise de focus et l'écran saute ;
 - un détail qui s'ouvre sous une grille — le jour d'un calendrier — la chasse hors de l'écran :

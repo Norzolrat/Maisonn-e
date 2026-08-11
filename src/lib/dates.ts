@@ -37,6 +37,26 @@ export function age(dateNaissance: string, aujourdhui: Date = new Date()): numbe
   return annees
 }
 
+/** Nombre de jours d'un mois donné, année bissextile comprise. */
+export function joursDansLeMois(annee: number, mois: number): number {
+  // Le jour 0 du mois suivant est le dernier du mois demandé — la seule forme
+  // qui n'ait pas à connaître ni les mois courts ni la règle des bissextiles.
+  return new Date(annee, mois, 0).getDate()
+}
+
+/**
+ * Compose une date ISO en ramenant le jour au dernier du mois s'il déborde.
+ *
+ * Sans ce ramassage, passer du 31 mars à février donnerait un 31 février que
+ * `new Date` reporterait silencieusement au 2 ou 3 mars : la date affichée ne
+ * serait plus celle qu'on vient de choisir.
+ */
+export function composerJour(annee: number, mois: number, jour: number): string {
+  const dernier = joursDansLeMois(annee, mois)
+  const retenu = Math.min(Math.max(jour, 1), dernier)
+  return `${String(annee).padStart(4, '0')}-${String(mois).padStart(2, '0')}-${String(retenu).padStart(2, '0')}`
+}
+
 const FORMAT_JOUR = new Intl.DateTimeFormat('fr-FR', {
   weekday: 'long',
   day: 'numeric',

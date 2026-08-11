@@ -12,7 +12,7 @@ import { couleurLibre } from '../lib/couleurs'
 import { jourISO } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, Ecran, EnTete } from '../ui/elements'
-import { ChampChoix, ChampTexte } from '../ui/champs'
+import { ChampChoix, ChampDate, ChampTexte } from '../ui/champs'
 
 const OPTIONS_ACCUEIL = TYPES_ACCUEIL.map((valeur) => ({
   valeur,
@@ -79,16 +79,14 @@ export function NouvelEnfant() {
           valeur={initialeNom}
           onChange={(v) => setInitialeNom(v.slice(0, 1).toUpperCase())}
         />
-        <ChampTexte
+        <ChampDate
           etiquette="Date de naissance"
-          type="date"
           requis
           valeur={dateNaissance}
           onChange={setDateNaissance}
         />
-        <ChampTexte
+        <ChampDate
           etiquette="Date d'arrivée"
-          type="date"
           requis
           valeur={dateArrivee}
           onChange={setDateArrivee}

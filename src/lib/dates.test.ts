@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   age,
   combinerJourEtHeure,
+  composerJour,
   formulerAnciennete,
   heureCourante,
   heureDe,
   ilYAJours,
   jourDe,
   jourDeSemaine,
+  joursDansLeMois,
   joursDepuis,
   jourISO,
 } from './dates'
@@ -106,5 +108,33 @@ describe('jourDeSemaine', () => {
 
   it('ignore une heure accolée, comme le reste du module', () => {
     expect(jourDeSemaine('2026-08-11T23:59')).toBe('mardi')
+  })
+})
+
+describe('joursDansLeMois', () => {
+  it('connaît les mois courts', () => {
+    expect(joursDansLeMois(2026, 2)).toBe(28)
+    expect(joursDansLeMois(2026, 4)).toBe(30)
+    expect(joursDansLeMois(2026, 12)).toBe(31)
+  })
+
+  it('connaît les années bissextiles, y compris la règle séculaire', () => {
+    expect(joursDansLeMois(2024, 2)).toBe(29)
+    expect(joursDansLeMois(1900, 2)).toBe(28)
+    expect(joursDansLeMois(2000, 2)).toBe(29)
+  })
+})
+
+describe('composerJour', () => {
+  it('compose une date ISO, zéros de tête compris', () => {
+    expect(composerJour(2017, 3, 4)).toBe('2017-03-04')
+  })
+
+  it('ramène le jour au dernier du mois plutôt que de déborder', () => {
+    // Un 31 février deviendrait le 2 ou 3 mars : la date affichée ne serait
+    // plus celle qu'on vient de choisir.
+    expect(composerJour(2026, 2, 31)).toBe('2026-02-28')
+    expect(composerJour(2024, 2, 31)).toBe('2024-02-29')
+    expect(composerJour(2026, 4, 31)).toBe('2026-04-30')
   })
 })

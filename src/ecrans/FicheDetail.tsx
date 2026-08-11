@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { enregistrerEnfant } from '../db/depot'
 import { LIBELLE_TYPE_ACCUEIL, TYPES_ACCUEIL, type Enfant } from '../db/types'
-import { ChampChoix, ChampTexte } from '../ui/champs'
+import { ChampChoix, ChampDate, ChampTexte } from '../ui/champs'
 
 const OPTIONS_ACCUEIL = TYPES_ACCUEIL.map((valeur) => ({
   valeur,
@@ -56,16 +56,14 @@ export function FicheDetail({ enfant }: { enfant: Enfant }) {
         valeur={brouillon.initialeNom}
         onChange={(v) => modifier('initialeNom', v.slice(0, 1).toUpperCase())}
       />
-      <ChampTexte
+      <ChampDate
         etiquette="Date de naissance"
-        type="date"
         requis
         valeur={brouillon.dateNaissance}
         onChange={(v) => modifier('dateNaissance', v)}
       />
-      <ChampTexte
+      <ChampDate
         etiquette="Date d'arrivée"
-        type="date"
         requis
         valeur={brouillon.dateArrivee}
         onChange={(v) => modifier('dateArrivee', v)}

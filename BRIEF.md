@@ -172,7 +172,9 @@ Le dernier jour ouvert reste **désigné** une fois la modale refermée, et une 
 
 Les filtres par catégorie ont été retirés : la catégorie ne se choisit plus à la saisie (§5.3), filtrer dessus ne trierait plus que du vide.
 
-**Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
+**Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil.
+
+Les deux dates se choisissent en **trois listes — jour, mois, année** — et non par le calendrier du navigateur : celui-ci s'ouvre sur le mois courant, et une date de naissance s'y trouve à une centaine de retours en arrière, mois par mois. Le calendrier natif reste en revanche là où la date est toujours proche : celle d'une note (§5.3) et les bornes d'un rapport (§5.4), où trois listes coûteraient un geste de plus. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
 
 Deux actions, en barre basse, **sur le journal seulement** : **Écrire ou dicter** et **Générer un rapport**, côte à côte. Écrire et dicter ne font qu'un bouton — les deux ouvraient le même écran, où la dictée est de toute façon à portée de pouce. Sur la fiche, la barre recouvrirait les champs qu'on est en train de modifier pour proposer d'écrire ailleurs : elle n'y est pas.
 
