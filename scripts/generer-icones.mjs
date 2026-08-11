@@ -2,10 +2,11 @@
 //
 //   docker compose exec web npm run icones
 //
-// L'original porte près de 70 % de marge vide : posé tel quel sur un écran
-// d'accueil, le dessin serait minuscule. On recadre donc sur la boîte englobante
-// mesurée, puis on recompose une marge choisie selon l'usage — nettement plus
-// large pour l'icône maskable, qu'Android rogne en cercle.
+// L'original est une maison sur **fond transparent**, au milieu d'une large
+// marge vide : posé tel quel sur un écran d'accueil, le dessin serait minuscule.
+// On recadre donc sur la boîte englobante mesurée, puis on recompose une marge
+// choisie selon l'usage — nettement plus large pour l'icône maskable, qu'Android
+// rogne en cercle.
 //
 // `sharp` est une dépendance de développement, jamais embarquée dans le bundle.
 // Le générateur précédent écrivait les PNG à la main avec zlib, ce qui suffisait
@@ -21,12 +22,19 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = join(RACINE, 'assets', 'logo.png')
 const SORTIE = join(RACINE, 'public')
 
-/** Couleur de fond du logo d'origine. Réutilisée telle quelle : recomposer sur
- *  le `--papier` de l'application laisserait une couture visible. */
+/**
+ * Fond des icônes. Il vaut le crème dont la maison est remplie : l'icône se lit
+ * alors comme une seule forme, son contour sombre et ses barres colorées posés
+ * sur un aplat continu, plutôt que comme un dessin collé sur une plaque.
+ *
+ * Les icônes en ont besoin — iOS compose les siennes sur du noir, et Android
+ * rogne la maskable en cercle : une transparence y ferait apparaître un fond
+ * subi. La marque affichée dans l'application, elle, garde la sienne.
+ */
 const FOND = { r: 0xf9, g: 0xf6, b: 0xf1 }
 
-/** Boîte du dessin dans l'original, mesurée, avec un léger débord. */
-const CADRE = { left: 295, top: 231, width: 666, height: 766 }
+/** Boîte opaque du dessin dans l'original, mesurée, contour sombre compris. */
+const CADRE = { left: 325, top: 42, width: 887, height: 925 }
 
 /**
  * @param {number} cote      côté de l'image finale, en pixels
@@ -51,33 +59,26 @@ async function composer(cote, occupation) {
 }
 
 /**
- * La marque affichée dans l'interface, au format du dessin et non dans un carré.
+ * La marque affichée dans l'interface : le dessin seul, **fond transparent**.
  *
- * Le dessin est plus haut que large : l'inscrire dans un carré lui ajoutait une
- * dizaine de pixels de vide de chaque côté, soit un cinquième de la largeur pour
- * rien. Ici la pastille épouse le dessin, avec juste assez de marge pour que
- * l'encre ne touche pas les coins arrondis.
+ * Contrairement aux icônes, elle n'a aucune raison d'être posée sur une plaque :
+ * la maison est déjà une forme fermée, et sa silhouette suffit. Sans plaque, il
+ * n'y a plus ni marge ni coin à arrondir, et elle se pose aussi bien sur le
+ * papier clair que sur le fond sombre — son remplissage crème ressort des deux.
  *
  * @param {number} hauteur hauteur de l'image finale, en pixels
- * @param {number} marge   part de la hauteur laissée en marge (0–1)
  */
-async function composerMarque(hauteur, marge) {
-  const dessinHaut = Math.round(hauteur * (1 - marge))
-  const dessinLarge = Math.round(dessinHaut * (CADRE.width / CADRE.height))
-  const largeur = Math.round(dessinLarge + (hauteur - dessinHaut))
-
-  const dessin = await sharp(SOURCE)
-    .extract(CADRE)
-    .resize(dessinLarge, dessinHaut, { fit: 'fill' })
-    .toBuffer()
+async function composerMarque(hauteur) {
+  const largeur = Math.round(hauteur * (CADRE.width / CADRE.height))
 
   return {
     largeur,
     hauteur,
-    donnees: await sharp({
-      create: { width: largeur, height: hauteur, channels: 3, background: FOND },
-    })
-      .composite([{ input: dessin, gravity: 'centre' }])
+    donnees: await sharp(SOURCE)
+      .extract(CADRE)
+      .resize(largeur, hauteur, { fit: 'fill' })
+      // Palette indexée comme les icônes : PNG8 sait porter la transparence, et
+      // le dessin est à plat. Sans elle le fichier pesait vingt fois plus.
       .png({ compressionLevel: 9, palette: true, colours: 128, dither: 0 })
       .toBuffer(),
   }
@@ -106,7 +107,7 @@ for (const [nom, cote, occupation] of fichiers) {
 // La marque n'est pas une icône : elle n'a pas à tenir dans un carré. Rendue en
 // 256 de haut pour rester nette sur un écran à forte densité, affichée bien plus
 // petite — les dimensions à poser sur la balise sont celles annoncées ici.
-const marque = await composerMarque(256, 0.06)
+const marque = await composerMarque(256)
 await sharp(marque.donnees).toFile(join(SORTIE, 'logo.png'))
 console.log(
   `public/logo.png  ${marque.largeur}×${marque.hauteur}  (${marque.donnees.length} octets)` +

@@ -124,21 +124,22 @@ export function EnTete({
         <div className="flex items-center gap-3">
           {marque ? (
             // Décorative : le titre juste à côté dit déjà le nom, un lecteur
-            // d'écran n'a pas à l'entendre deux fois. Le fond clair du dessin
-            // est assumé comme une pastille, lisible dans les deux thèmes.
+            // d'écran n'a pas à l'entendre deux fois.
+            //
+            // La maison est détourée, sans plaque derrière elle : il n'y a donc
+            // ni marge ni coin à arrondir, et son remplissage crème ressort
+            // aussi bien sur le papier clair que sur le fond sombre.
             //
             // Les dimensions posées sont celles du fichier : le navigateur en
             // tire le rapport et réserve la place avant même de l'avoir chargé,
-            // pendant que la hauteur CSS commande la taille réelle. Le dessin
-            // étant plus haut que large, lui imposer un carré lui remettrait la
-            // marge latérale qu'on vient de lui retirer.
+            // pendant que la hauteur CSS commande la taille réelle.
             <img
               src="/logo.png"
               alt=""
               aria-hidden
-              width={225}
+              width={245}
               height={256}
-              className="h-16 w-auto shrink-0 rounded-lg"
+              className="h-16 w-auto shrink-0"
             />
           ) : null}
           <div>
