@@ -1,7 +1,12 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
-import { CATEGORIES, type Enfant, type Note } from '../db/types'
+import {
+  CATEGORIES,
+  type Enfant,
+  type Note,
+  type Rapport as RapportEnregistre,
+} from '../db/types'
 import { formaterJour, jourISO } from '../lib/dates'
 import { exporterDocx, exporterPdf, MENTION_BROUILLON } from '../lib/export'
 import { apercu } from '../lib/notes'
@@ -40,7 +45,8 @@ export function Rapport({ enfantId }: { enfantId: string }) {
     () => bd.rapports.where('enfantId').equals(enfantId).sortBy('genereLe'),
     [enfantId],
   )
-  const dernier = rapports?.at(-1) ?? null
+  // Du plus récent au plus ancien : c'est celui de tout à l'heure qu'on rouvre.
+  const historique = [...(rapports ?? [])].reverse()
 
   // La journée en cours par défaut : le rapport se rédige sur ce qu'on vient
   // d'observer, et une période trop large fait relire des notes déjà reprises
@@ -55,6 +61,7 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   const [relu, setRelu] = useState<{ debut: string; fin: string; notes: readonly Note[] } | null>(
     null,
   )
+  const [historiqueOuvert, setHistoriqueOuvert] = useState(false)
   const [envoi, setEnvoi] = useState<Envoi | null>(null)
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -160,20 +167,25 @@ export function Rapport({ enfantId }: { enfantId: string }) {
   }
 
   /**
-   * Rouvre le dernier rapport enregistré. Rien ne part sur le réseau : le texte
-   * et ses notes sources sont sur l'appareil, et c'est le seul écran du §5.4 qui
+   * Rouvre un rapport enregistré. Rien ne part sur le réseau : le texte et ses
+   * notes sources sont sur l'appareil, et c'est le seul écran du §5.4 qui
    * fonctionne encore sans passerelle joignable.
+   *
+   * Les notes citées sont relues à l'ouverture, et non figées dans le rapport :
+   * une note corrigée depuis se relit corrigée, en regard d'un texte qui, lui,
+   * ne bouge plus. C'est ce qu'il faut pour vérifier une affirmation. Une note
+   * supprimée depuis disparaît simplement de la colonne.
    */
-  async function consulter() {
-    if (!dernier) return
-    const sources = await bd.notes.bulkGet(dernier.notesIds)
-    setContenu(dernier.contenu)
+  async function consulter(rapport: RapportEnregistre) {
+    const sources = await bd.notes.bulkGet(rapport.notesIds)
+    setContenu(rapport.contenu)
     setAvertissement(null)
     setRelu({
-      debut: dernier.debut,
-      fin: dernier.fin,
+      debut: rapport.debut,
+      fin: rapport.fin,
       notes: sources.filter((n): n is Note => n !== undefined),
     })
+    setHistoriqueOuvert(false)
     setEtape('relecture')
   }
 
@@ -225,9 +237,10 @@ export function Rapport({ enfantId }: { enfantId: string }) {
           couleur={enfant.couleur}
           retour={retour}
           actions={
-            dernier ? (
-              <Bouton variante="secondaire" onClick={() => void consulter()}>
-                Dernier rapport
+            historique.length > 0 ? (
+              <Bouton variante="secondaire" onClick={() => setHistoriqueOuvert(true)}>
+                {historique.length} rapport{historique.length > 1 ? 's' : ''} précédent
+                {historique.length > 1 ? 's' : ''}
               </Bouton>
             ) : undefined
           }
@@ -250,6 +263,14 @@ export function Rapport({ enfantId }: { enfantId: string }) {
           }}
         />
       </Ecran>
+
+      {historiqueOuvert ? (
+        <ModaleHistorique
+          rapports={historique}
+          onOuvrir={(rapport) => void consulter(rapport)}
+          onFermer={() => setHistoriqueOuvert(false)}
+        />
+      ) : null}
 
       <BarreActions>
         <Bouton
@@ -347,6 +368,82 @@ function ChoixPeriode(props: {
           </ul>
         )}
       </section>
+    </div>
+  )
+}
+
+/**
+ * Les rapports déjà rédigés pour cet enfant, du plus récent au plus ancien.
+ *
+ * Ils sont conservés depuis le début — chaque génération en écrit un — mais
+ * seul le dernier était atteignable. Les précédents existaient sans que rien ne
+ * permette d'y revenir.
+ */
+function ModaleHistorique({
+  rapports,
+  onOuvrir,
+  onFermer,
+}: {
+  rapports: readonly RapportEnregistre[]
+  onOuvrir: (rapport: RapportEnregistre) => void
+  onFermer: () => void
+}) {
+  const titre = useId()
+
+  useEffect(() => {
+    const auClavier = (evenement: KeyboardEvent) => {
+      if (evenement.key === 'Escape') onFermer()
+    }
+    window.addEventListener('keydown', auClavier)
+    return () => window.removeEventListener('keydown', auClavier)
+  }, [onFermer])
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-voile/50 p-5">
+      {/* Le voile ferme au doigt, hors de l'arbre d'accessibilité : Échap et le
+          bouton « Fermer » couvrent le clavier. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 h-full w-full cursor-default"
+        onClick={onFermer}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titre}
+        className="relative flex max-h-[80vh] w-full max-w-2xl flex-col rounded-lg bg-papier p-5"
+      >
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 id={titre} className="m-0 text-lg font-bold">
+            Rapports précédents
+          </h2>
+          <Bouton variante="discret" onClick={onFermer}>
+            Fermer
+          </Bouton>
+        </div>
+
+        <ul className="m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto p-0">
+          {rapports.map((rapport) => (
+            <li key={rapport.id}>
+              <button
+                type="button"
+                onClick={() => onOuvrir(rapport)}
+                className="block w-full rounded-lg bg-carte/60 p-3 text-left transition"
+              >
+                <span className="block font-bold first-letter:uppercase">
+                  {rapport.debut === rapport.fin
+                    ? formaterJour(rapport.debut)
+                    : `Du ${formaterJour(rapport.debut)} au ${formaterJour(rapport.fin)}`}
+                </span>
+                <span className="block text-sm text-gris">
+                  Rédigé le {formaterJour(rapport.genereLe)} · {rapport.notesIds.length} note
+                  {rapport.notesIds.length > 1 ? 's' : ''}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }

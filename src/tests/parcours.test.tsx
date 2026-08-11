@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App } from '../App'
 import { bd } from '../db/schema'
 import { amorcerDemonstration } from '../db/seed'
@@ -391,7 +391,7 @@ describe('choix de la période et des notes (§5.4)', () => {
     ).toBe(true)
   })
 
-  it('rouvre le dernier rapport sans rien envoyer', async () => {
+  it('rouvre le rapport qu’on vient de rédiger, sans rien envoyer', async () => {
     await genererUnRapport()
     cleanup()
 
@@ -399,13 +399,52 @@ describe('choix de la période et des notes (§5.4)', () => {
     vi.stubGlobal('fetch', reseau)
 
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Dernier rapport' }))
+    fireEvent.click(await screen.findByRole('button', { name: /1 rapport précédent/ }))
+    const dialogue = await screen.findByRole('dialog')
+    fireEvent.click(within(dialogue).getAllByRole('button', { name: /Rédigé le/ })[0]!)
 
     // Le seul écran du §5.4 qui fonctionne encore sans passerelle joignable.
     expect(await screen.findByRole('heading', { name: 'Relire le brouillon' })).toBeDefined()
     expect(screen.getByText(/Notes sources/)).toBeDefined()
     expect(reseau).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
+  })
+
+  it('garde tous les rapports, du plus récent au plus ancien', async () => {
+    // Écrits directement : ce test porte sur la liste, pas sur la génération.
+    await bd.rapports.bulkAdd([
+      {
+        id: 'r-ancien',
+        enfantId: 'demo-lucas',
+        debut: ilYAJours(40),
+        fin: ilYAJours(35),
+        categories: [],
+        notesIds: [],
+        contenu: '## Santé\n\nLe plus ancien.',
+        genereLe: '2026-07-02T10:00:00.000Z',
+      },
+      {
+        id: 'r-recent',
+        enfantId: 'demo-lucas',
+        debut: ilYAJours(10),
+        fin: ilYAJours(5),
+        categories: [],
+        notesIds: [],
+        contenu: '## Santé\n\nLe plus récent.',
+        genereLe: '2026-08-01T10:00:00.000Z',
+      },
+    ])
+
+    await ouvrirLeRapport()
+    fireEvent.click(await screen.findByRole('button', { name: /2 rapports précédents/ }))
+
+    const dialogue = await screen.findByRole('dialog')
+    const entrees = within(dialogue).getAllByRole('button', { name: /Rédigé le/ })
+    expect(entrees).toHaveLength(2)
+
+    // Le plus récent en tête : c'est celui de tout à l'heure qu'on rouvre.
+    fireEvent.click(entrees[0]!)
+    expect(await screen.findByText(/Le plus récent/)).toBeDefined()
   })
 
   it('propose les exports depuis la relecture', async () => {

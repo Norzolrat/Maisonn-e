@@ -191,7 +191,11 @@ Un seul écran pour clavier et dictée, différence uniquement dans l'état init
 5. **Relecture** — éditeur markdown côté à côte avec les notes sources, pour vérifier chaque affirmation.
 6. **Export** — `.docx` (principal) et `.pdf`. Nom de fichier : `Rapport_Prenom_2026-06.docx`.
 
-Le bouton **Rédiger avec l'IA** occupe une barre fixe en bas d'écran. **Dernier rapport** rouvre le dernier document enregistré, sans rien envoyer : c'est le seul écran du §5.4 qui fonctionne encore passerelle injoignable.
+Le bouton **Rédiger avec l'IA** occupe une barre fixe en bas d'écran. **« N rapports précédents »** ouvre la liste de tous ceux déjà rédigés pour cet enfant, du plus récent au plus ancien ; en ouvrir un le rouvre en relecture, sans rien envoyer. C'est le seul écran du §5.4 qui fonctionne encore passerelle injoignable.
+
+Chaque génération enregistre son rapport depuis le début, mais seul le dernier était atteignable : les précédents existaient sans que rien ne permette d'y revenir. Les notes citées sont **relues à l'ouverture**, et non figées dans le document : une note corrigée depuis se relit corrigée, en regard d'un texte qui, lui, ne bouge plus — c'est ce qu'il faut pour vérifier une affirmation.
+
+Le mot « historique » est réservé : le §7 l'exclut du vocabulaire, où il désignerait le journal des notes.
 
 ### 5.5 Réglages
 Phrase secrète, état de la synchronisation, sauvegarde chiffrée exportable en fichier, suppression d'un enfant et de ses données, restauration. Et une note en clair expliquant ce qui sort de l'appareil et quand (§2.1).
