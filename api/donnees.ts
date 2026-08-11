@@ -178,6 +178,26 @@ export async function enregistrer(enveloppes: readonly Enveloppe[]): Promise<voi
   })
 }
 
+/**
+ * Efface le compte et tout ce qu'il porte.
+ *
+ * Irréversible et voulu tel : c'est la seule façon, pour une utilisatrice qui
+ * arrête, de savoir que le miroir n'existe plus. Les trois tables tombent dans
+ * la même transaction — un compte effacé qui laisserait ses enregistrements
+ * derrière lui les rendrait inaccessibles sans les supprimer, ce qui est le pire
+ * des deux mondes.
+ *
+ * Le serveur redevient vierge : la route de création de compte accepte à nouveau
+ * une phrase, comme au premier démarrage.
+ */
+export async function effacerCompteEtDonnees(): Promise<void> {
+  await sql.begin(async (transaction) => {
+    await transaction`delete from enregistrement`
+    await transaction`delete from jeton`
+    await transaction`delete from compte`
+  })
+}
+
 export async function horodatageServeur(): Promise<string> {
   const lignes = await sql<{ maintenant: Date }[]>`select now() as maintenant`
   return (lignes[0]?.maintenant ?? new Date()).toISOString()

@@ -17,6 +17,7 @@ import {
   creerCompte,
   creerJeton,
   depuis,
+  effacerCompteEtDonnees,
   enregistrer,
   horodatageServeur,
   jetonValide,
@@ -168,6 +169,20 @@ app.post('/api/session', async (c) => {
 app.delete('/api/session', async (c) => {
   if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
   await revoquerJetons()
+  return c.json({ etat: 'ok' })
+})
+
+/**
+ * Efface le miroir : compte, jetons et enregistrements chiffrés.
+ *
+ * Sous `/api/compte` et non `/api/sync` : ce n'est pas une synchronisation qui
+ * viderait, c'est le compte lui-même qui disparaît. Demande d'être authentifié,
+ * donc de connaître la phrase — sans quoi n'importe qui pourrait effacer un
+ * miroir qu'il ne peut même pas lire.
+ */
+app.delete('/api/compte', async (c) => {
+  if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
+  await effacerCompteEtDonnees()
   return c.json({ etat: 'ok' })
 })
 

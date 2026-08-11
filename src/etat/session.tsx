@@ -11,7 +11,8 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks'
 import { nombreEnAttente } from '../db/depot'
 import { bd } from '../db/schema'
-import { derivierCles, depuisBase64, nouveauSel, versBase64, type Cles } from '../lib/crypto'
+import { derivierCles, depuisBase64, selDepuisPhrase, versBase64, type Cles } from '../lib/crypto'
+import { genererPhrase, normaliserPhrase } from '../lib/phraseSecrete'
 import {
   derniereSynchro,
   ErreurSynchronisation,
@@ -48,10 +49,31 @@ export type EtatSynchro = {
   enAttente: number
   erreur: string | null
 
-  activer: (phrase: string, memoriser: boolean) => Promise<void>
+  /**
+   * Met les données en ligne pour la première fois. Rend la phrase tirée au
+   * sort : c'est le seul moment où elle est connue de l'application, et le seul
+   * où l'utilisatrice peut la noter.
+   */
+  activer: (memoriser: boolean) => Promise<string>
+  /**
+   * Rejoint un compte existant depuis n'importe quel appareil, la phrase seule
+   * suffisant à retrouver le sel puis les clés.
+   */
+  rejoindre: (phrase: string, memoriser: boolean) => Promise<void>
   deverrouiller: (phrase: string, memoriser: boolean) => Promise<void>
   verrouiller: () => Promise<void>
   oublierSurCetAppareil: () => Promise<void>
+  /**
+   * Vide cet appareil : enfants, notes, rapports, phrase et registre de
+   * synchronisation. Le miroir chiffré, lui, n'est pas touché — réentrer la
+   * phrase ailleurs ramène tout.
+   */
+  effacerCetAppareil: () => Promise<void>
+  /**
+   * Efface le miroir **puis** cet appareil. Irréversible : plus rien, nulle
+   * part, et la phrase ne ramène plus rien.
+   */
+  effacerPartout: () => Promise<void>
   synchroniserMaintenant: () => Promise<void>
   adopter: (cles: Cles, sel: Uint8Array, memoriser: boolean) => Promise<void>
 }
@@ -158,17 +180,22 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     return corps.jeton
   }, [])
 
-  const activer = useCallback(
-    async (phrase: string, garder: boolean) => {
-      const nouveau = nouveauSel()
-      const nouvelles = await derivierCles(phrase, nouveau)
-      const jetonNeuf = await echangerJeton('/api/compte', nouvelles.motDePasseAuth)
+  /**
+   * Ouvre la session pour une phrase donnée, que le compte soit à créer ou déjà
+   * là. Le sel se déduit de la phrase : c'est ce qui rend la reprise possible
+   * sur un appareil qui ne sait rien du premier.
+   */
+  const ouvrirAvec = useCallback(
+    async (phrase: string, chemin: string, garder: boolean) => {
+      const selDerive = await selDepuisPhrase(phrase)
+      const nouvelles = await derivierCles(phrase, selDerive)
+      const jetonNeuf = await echangerJeton(chemin, nouvelles.motDePasseAuth)
 
-      await bd.reglages.put({ cle: CLE_SEL, valeur: versBase64(nouveau) })
+      await bd.reglages.put({ cle: CLE_SEL, valeur: versBase64(selDerive) })
       await bd.reglages.put({ cle: CLE_JETON, valeur: jetonNeuf })
       await memoriser(nouvelles, garder)
 
-      setSel(nouveau)
+      setSel(selDerive)
       setCles(nouvelles)
       setJeton(jetonNeuf)
       setConfiguree(true)
@@ -176,20 +203,29 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     [echangerJeton, memoriser],
   )
 
+  const activer = useCallback(
+    async (garder: boolean) => {
+      // Tirée au sort, jamais choisie : c'est ce qui garantit les 63 bits sur
+      // lesquels repose le serveur aveugle du §2.
+      const phrase = genererPhrase()
+      await ouvrirAvec(phrase, '/api/compte', garder)
+      return phrase
+    },
+    [ouvrirAvec],
+  )
+
+  const rejoindre = useCallback(
+    async (phrase: string, garder: boolean) => {
+      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder)
+    },
+    [ouvrirAvec],
+  )
+
   const deverrouiller = useCallback(
     async (phrase: string, garder: boolean) => {
-      const selCourant = sel ?? depuisBase64((await lireReglage<string>(CLE_SEL)) ?? '')
-      const nouvelles = await derivierCles(phrase, selCourant)
-      const jetonNeuf = await echangerJeton('/api/session', nouvelles.motDePasseAuth)
-
-      await bd.reglages.put({ cle: CLE_JETON, valeur: jetonNeuf })
-      await memoriser(nouvelles, garder)
-
-      setCles(nouvelles)
-      setJeton(jetonNeuf)
-      setSel(selCourant)
+      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder)
     },
-    [sel, echangerJeton, memoriser],
+    [ouvrirAvec],
   )
 
   /** Après une restauration : on adopte les clés du fichier sans redemander la phrase. */
@@ -221,6 +257,56 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     setDerniere(null)
   }, [])
 
+  /**
+   * Efface les données locales. Ne demande aucune session : c'est le cas
+   * courant, une utilisatrice qui n'a jamais activé la synchronisation.
+   */
+  const effacerCetAppareil = useCallback(async () => {
+    await bd.transaction(
+      'rw',
+      bd.enfants,
+      bd.notes,
+      bd.rapports,
+      bd.reglages,
+      bd.suivi,
+      async () => {
+        await bd.enfants.clear()
+        await bd.notes.clear()
+        await bd.rapports.clear()
+        // `reglages` porte la phrase mémorisée, le sel et le jeton : les laisser
+        // ferait redémarrer l'application sur un compte dont plus rien ne reste.
+        await bd.reglages.clear()
+        await bd.suivi.clear()
+      },
+    )
+
+    setCles(null)
+    setJeton(null)
+    setSel(null)
+    setConfiguree(false)
+    setDerniere(null)
+    setErreur(null)
+  }, [])
+
+  const effacerPartout = useCallback(async () => {
+    if (!jeton) throw new Error("Aucune synchronisation active : il n'y a rien à effacer en ligne.")
+
+    const reponse = await fetch('/api/compte', {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${jeton}` },
+    }).catch(() => null)
+
+    if (!reponse?.ok) {
+      // On n'efface pas l'appareil quand le serveur n'a pas répondu : ce serait
+      // perdre la seule copie encore lisible tout en laissant le miroir debout.
+      throw new Error(
+        'Le serveur est injoignable : rien n’a été effacé. Vos données sont intactes.',
+      )
+    }
+
+    await effacerCetAppareil()
+  }, [jeton, effacerCetAppareil])
+
   const valeur = useMemo<EtatSynchro>(
     () => ({
       configuree,
@@ -232,9 +318,12 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       enAttente,
       erreur,
       activer,
+      rejoindre,
       deverrouiller,
       verrouiller,
       oublierSurCetAppareil,
+      effacerCetAppareil,
+      effacerPartout,
       synchroniserMaintenant,
       adopter,
     }),
@@ -247,9 +336,12 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       enAttente,
       erreur,
       activer,
+      rejoindre,
       deverrouiller,
       verrouiller,
       oublierSurCetAppareil,
+      effacerCetAppareil,
+      effacerPartout,
       synchroniserMaintenant,
       adopter,
     ],

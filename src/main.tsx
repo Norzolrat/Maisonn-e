@@ -9,7 +9,6 @@ import '@fontsource-variable/source-serif-4'
 
 import './index.css'
 import { App } from './App'
-import { amorcerDemonstration } from './db/seed'
 import { marquerPlateforme } from './lib/plateforme'
 import { appliquerTheme, themeEnregistre } from './lib/theme'
 
@@ -21,10 +20,6 @@ appliquerTheme(themeEnregistre())
 // De même : ce qui décide de l'affichage du bouton « Retour » doit être posé
 // avant le premier rendu, faute de quoi il apparaîtrait puis disparaîtrait.
 marquerPlateforme()
-
-// Sans attendre : le seed ne s'exécute qu'en développement et sur base vide,
-// et l'interface se met à jour d'elle-même quand les données arrivent.
-void amorcerDemonstration()
 
 const racine = document.getElementById('racine')
 if (!racine) {

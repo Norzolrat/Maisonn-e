@@ -1,19 +1,22 @@
-import { bd } from './schema'
-import type { CategorieNote, Enfant, Note } from './types'
+import { bd } from '../db/schema'
+import type { CategorieNote, Enfant, Note } from '../db/types'
 import { COULEURS_ENFANT } from '../lib/couleurs'
 import { ilYAJours } from '../lib/dates'
 
 /**
- * Jeu de démonstration : trois enfants fictifs et une trentaine de notes.
+ * Trois enfants fictifs et une trentaine de notes — **uniquement pour les
+ * tests**.
  *
- * Deux garde-fous, et ils ne sont pas négociables : le seed ne s'exécute qu'en
- * développement, et uniquement si la base est vide. Il ne doit jamais pouvoir
- * écraser les notes réelles d'une utilisatrice.
+ * Ce jeu peuplait l'application au démarrage en développement. Il n'y a plus sa
+ * place : l'application s'ouvre désormais sur rien, et le premier écran qu'une
+ * utilisatrice voit est celui qu'elle verra vraiment. Les parcours du §5, eux,
+ * ont besoin de données pour être traversés — d'où ce fichier, dans `tests/` et
+ * jamais importé par l'application.
+ *
+ * Les dates sont relatives au jour du test : les notes tombent toujours dans le
+ * mois courant, sans quoi la vue calendrier n'aurait rien à montrer.
  */
-export async function amorcerDemonstration(): Promise<void> {
-  if (!import.meta.env.DEV) return
-  if ((await bd.enfants.count()) > 0) return
-
+export async function amorcerDonneesDeTest(): Promise<void> {
   const enfants = construireEnfants()
   const notes = construireNotes(enfants)
 
@@ -21,17 +24,6 @@ export async function amorcerDemonstration(): Promise<void> {
     await bd.enfants.bulkAdd(enfants)
     await bd.notes.bulkAdd(notes)
   })
-}
-
-/** Remet le jeu de démonstration à zéro. Développement uniquement. */
-export async function reinitialiserDemonstration(): Promise<void> {
-  if (!import.meta.env.DEV) return
-  await bd.transaction('rw', bd.enfants, bd.notes, bd.rapports, async () => {
-    await bd.enfants.clear()
-    await bd.notes.clear()
-    await bd.rapports.clear()
-  })
-  await amorcerDemonstration()
 }
 
 function construireEnfants(): Enfant[] {

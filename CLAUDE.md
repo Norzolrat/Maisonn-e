@@ -161,6 +161,11 @@ Elles viennent du §2 du brief et une revue les vérifie à chaque fin de phase.
   d'aperçu qui montre la charge utile réelle.
 - **Le service `api` ne journalise aucun corps de requête.**
 - Le nom de famille complet n'est jamais stocké — seulement l'initiale.
+- **La phrase secrète est tirée au sort, jamais saisie par l'utilisatrice** (§6.1). Elle est
+  l'identité du compte : ne jamais la journaliser, ne jamais la remettre à l'écran une fois
+  notée, ne jamais la faire transiter — le serveur ne reçoit que le secret dérivé.
+- **Aucun jeu de données d'exemple dans l'application.** `src/tests/donneesDeTest.ts` existe
+  pour les tests et n'est importé que par eux : l'application démarre vide.
 
 ---
 
@@ -171,7 +176,10 @@ discussion :
 
 - le pseudonymiseur, y compris un test qui **échoue si un prénom d'enfant apparaît dans le
   corps de requête sortant** (§6.3) ;
-- la crypto : un aller-retour chiffrement/déchiffrement, et la dérivation de clé ;
+- la crypto : un aller-retour chiffrement/déchiffrement, la dérivation de clé, et le fait
+  qu'une phrase seule redonne la **même** clé sur un autre appareil (§6.1) ;
+- le générateur de phrase secrète : la liste fait bien 512 mots distincts, le tirage couvre
+  toute la liste, et la saisie tolère casse, accents et espaces en trop ;
 - la résolution de conflit de synchronisation, pierres tombales comprises ;
 - les fonctions de date (calcul d'âge, bornes de période).
 

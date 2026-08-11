@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App } from '../App'
 import { bd } from '../db/schema'
-import { amorcerDemonstration } from '../db/seed'
+import { amorcerDonneesDeTest } from './donneesDeTest'
 import { formaterJour, heureDe, ilYAJours, jourDe, jourISO } from '../lib/dates'
 import { decalerMois, formaterMois, moisDe } from '../lib/calendrier'
+import { MOTS } from '../lib/mots'
+import { NOMBRE_DE_MOTS } from '../lib/phraseSecrete'
 
 /**
  * Les parcours que l'utilisatrice fera cent fois. On les traverse vraiment —
@@ -23,7 +25,7 @@ beforeEach(async () => {
     // arrivent « déjà utilisées » et décochées dans le test suivant.
     await bd.rapports.clear()
   })
-  await amorcerDemonstration()
+  await amorcerDonneesDeTest()
 })
 
 afterEach(cleanup)
@@ -867,5 +869,181 @@ describe('horodatage des notes', () => {
     const soir = textes.findIndex((t) => t?.includes('Note du soir'))
     const matin = textes.findIndex((t) => t?.includes('Note du matin'))
     expect(soir).toBeLessThan(matin)
+  })
+})
+
+describe('phrase secrète et synchronisation (§6.1)', () => {
+  /** Routeur minimal : les routes touchées par la mise en ligne d'un compte. */
+  function serveurFactice() {
+    return vi.fn((entree: RequestInfo | URL) => {
+      const url = String(entree)
+      if (url.startsWith('/api/compte') || url.startsWith('/api/session')) {
+        return Promise.resolve(new Response(JSON.stringify({ jeton: 'jeton-de-test' }), { status: 200 }))
+      }
+      if (url.startsWith('/api/sync')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ enregistrements: [], horodatage: '2026-08-11T12:00:00Z' }), {
+            status: 200,
+          }),
+        )
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }))
+    })
+  }
+
+  async function ouvrirLesReglages() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Réglages' }))
+    await screen.findByRole('heading', { name: 'Réglages' })
+  }
+
+  it('tire la phrase au sort plutôt que de la faire inventer', async () => {
+    vi.stubGlobal('fetch', serveurFactice())
+    await ouvrirLesReglages()
+
+    // Aucun champ à remplir : rien n'est demandé avant le tirage.
+    expect(screen.queryByLabelText(/Phrase secrète \(/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mettre mes notes en ligne' }))
+
+    const affichee = await screen.findByLabelText(/Phrase secrète :/, {}, { timeout: 15000 })
+    expect((affichee.textContent ?? '').trim().split(/\s+/)).toHaveLength(NOMBRE_DE_MOTS)
+    vi.unstubAllGlobals()
+  })
+
+  it('ne réaffiche jamais la phrase une fois notée', async () => {
+    vi.stubGlobal('fetch', serveurFactice())
+    await ouvrirLesReglages()
+    fireEvent.click(screen.getByRole('button', { name: 'Mettre mes notes en ligne' }))
+    await screen.findByLabelText(/Phrase secrète :/, {}, { timeout: 15000 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Je l’ai notée' }))
+
+    // Le §6.1 en fait la seule fenêtre où l'application la connaît.
+    await waitFor(() => expect(screen.queryByLabelText(/Phrase secrète :/)).toBeNull())
+    expect(screen.getByRole('button', { name: 'Synchroniser maintenant' })).toBeDefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('accepte une phrase recopiée depuis un autre appareil', async () => {
+    const reseau = serveurFactice()
+    vi.stubGlobal('fetch', reseau)
+    await ouvrirLesReglages()
+
+    fireEvent.click(screen.getByRole('button', { name: 'J’ai déjà une phrase secrète' }))
+    const champ = await screen.findByLabelText(/Phrase secrète \(/)
+
+    // Recopiée de travers — casse et espaces en trop — mais juste : la phrase
+    // seule suffit, le sel se déduisant d'elle (§6.1).
+    const phrase = MOTS.slice(0, NOMBRE_DE_MOTS).join(' ')
+    fireEvent.change(champ, { target: { value: `  ${phrase.toUpperCase()}  ` } })
+    fireEvent.click(screen.getByRole('button', { name: 'Récupérer mes notes' }))
+
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Synchroniser maintenant' })).toBeDefined(),
+      { timeout: 15000 },
+    )
+    expect(reseau.mock.calls.some(([url]) => String(url) === '/api/session')).toBe(true)
+  })
+
+  it('refuse d’essayer quand il manque un mot', async () => {
+    await ouvrirLesReglages()
+    fireEvent.click(screen.getByRole('button', { name: 'J’ai déjà une phrase secrète' }))
+    const champ = await screen.findByLabelText(/Phrase secrète \(/)
+
+    fireEvent.change(champ, { target: { value: MOTS.slice(0, 3).join(' ') } })
+
+    // Rien ne part : trois cent mille itérations pour une phrase incomplète
+    // n'apprendraient rien à personne.
+    expect(
+      screen.getByRole('button', { name: 'Récupérer mes notes' }).hasAttribute('disabled'),
+    ).toBe(true)
+  })
+})
+
+describe('tout effacer (§5.5)', () => {
+  async function ouvrirLaSuppression() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Réglages' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Tout effacer/ }))
+  }
+
+  it('vide cet appareil, après avoir fait écrire le mot attendu', async () => {
+    await ouvrirLaSuppression()
+    fireEvent.click(await screen.findByRole('button', { name: 'Effacer cet appareil' }))
+
+    const bouton = await screen.findByRole('button', { name: 'Effacer cet appareil' })
+    // Une case à cocher se coche par réflexe ; recopier suppose d'avoir lu.
+    expect(bouton.hasAttribute('disabled')).toBe(true)
+
+    fireEvent.change(screen.getByLabelText(/Écrivez EFFACER/), { target: { value: 'effacer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer cet appareil' }))
+
+    await waitFor(async () => {
+      expect(await bd.enfants.count()).toBe(0)
+      expect(await bd.notes.count()).toBe(0)
+    })
+  })
+
+  it('ne propose « partout » que lorsqu’une synchronisation est active', async () => {
+    await ouvrirLaSuppression()
+
+    // Sans phrase secrète, il n'y a pas de miroir à effacer.
+    expect(await screen.findByRole('button', { name: 'Effacer cet appareil' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Tout effacer, partout' })).toBeNull()
+  })
+
+  it('n’efface rien localement quand le serveur refuse', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((entree: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(entree)
+        if (init?.method === 'DELETE') return Promise.reject(new TypeError('réseau'))
+        if (url.startsWith('/api/compte') || url.startsWith('/api/session')) {
+          return Promise.resolve(new Response(JSON.stringify({ jeton: 'j' }), { status: 200 }))
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ enregistrements: [], horodatage: 'x' }), { status: 200 }),
+        )
+      }),
+    )
+
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Réglages' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mettre mes notes en ligne' }))
+    await screen.findByLabelText(/Phrase secrète :/, {}, { timeout: 15000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Je l’ai notée' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: /Tout effacer/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tout effacer, partout' }))
+    fireEvent.change(screen.getByLabelText(/Écrivez EFFACER/), { target: { value: 'EFFACER' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tout effacer, partout' }))
+
+    // Effacer ici alors que le miroir reste debout perdrait la seule copie
+    // encore lisible : on ne touche à rien tant que le serveur n'a pas répondu.
+    // Deux alertes cohabitent : l'avertissement de l'écran et l'échec réel.
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('alert').some((a) => /injoignable/.test(a.textContent ?? '')),
+      ).toBe(true),
+    )
+    expect(await bd.enfants.count()).toBeGreaterThan(0)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('première ouverture', () => {
+  it('ne montre aucune donnée d’exemple', async () => {
+    await bd.transaction('rw', bd.enfants, bd.notes, async () => {
+      await bd.enfants.clear()
+      await bd.notes.clear()
+    })
+
+    render(<App />)
+
+    // L'application s'ouvre sur ce qu'une utilisatrice verra vraiment.
+    expect(await screen.findByText(/Aucun enfant accueilli/)).toBeDefined()
+    // Deux boutons le proposent : celui de l'en-tête et celui de l'écran vide.
+    expect(screen.getAllByRole('button', { name: 'Ajouter un enfant' }).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Lucas/)).toBeNull()
   })
 })

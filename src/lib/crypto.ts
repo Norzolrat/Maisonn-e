@@ -43,6 +43,32 @@ export function nouveauSel(): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(LONGUEUR_SEL))
 }
 
+/** Séparateur de domaine du sel. Le changer rendrait tout compte inaccessible. */
+const INFO_SEL = 'maisonnee:sel:v1'
+
+/**
+ * Le sel, dérivé de la phrase elle-même.
+ *
+ * Il était tiré au sort et gardé sur l'appareil, ce qui rendait la phrase
+ * inutilisable ailleurs : un second appareil n'avait aucun moyen de retrouver le
+ * sel du premier, donc aucun moyen de dériver la même clé. La phrase seule ne
+ * ramenait rien.
+ *
+ * Un sel sert à empêcher qu'une table précalculée attaque d'un coup toutes les
+ * phrases faibles d'un service. Ici, la phrase est **tirée au sort sur 63 bits**
+ * (§6.1) et personne ne peut en choisir une faible : précalculer ne mène nulle
+ * part, et le sel n'a plus à être secret. Le rendre déterministe est ce qui fait
+ * de la phrase l'identité du compte, but recherché.
+ *
+ * Les 300 000 itérations de PBKDF2 restent, elles : elles n'ont plus grand-chose
+ * à protéger, mais ne coûtent qu'une fraction de seconde une fois par appareil.
+ */
+export async function selDepuisPhrase(phrase: string): Promise<Uint8Array> {
+  const graine = new TextEncoder().encode(`${INFO_SEL}:${phrase.normalize('NFKC')}`)
+  const empreinte = await crypto.subtle.digest('SHA-256', graine)
+  return new Uint8Array(empreinte).slice(0, LONGUEUR_SEL)
+}
+
 export function versBase64(octets: Uint8Array): string {
   let binaire = ''
   for (const octet of octets) binaire += String.fromCharCode(octet)

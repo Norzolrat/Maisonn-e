@@ -7,6 +7,7 @@ import {
   ErreurDechiffrement,
   ITERATIONS,
   nouveauSel,
+  selDepuisPhrase,
   versBase64,
 } from './crypto'
 
@@ -106,5 +107,38 @@ describe('base64', () => {
   it("fait l'aller-retour sur des octets quelconques", () => {
     const octets = new Uint8Array([0, 1, 127, 128, 255, 42])
     expect([...depuisBase64(versBase64(octets))]).toEqual([...octets])
+  })
+})
+
+describe('selDepuisPhrase', () => {
+  it('rend le même sel pour la même phrase, sur n’importe quel appareil', async () => {
+    // C'est toute la raison d'être de ce sel : sans lui, la phrase seule ne
+    // permettrait pas de retrouver ses données sur un appareil qui ne sait rien.
+    const ici = await selDepuisPhrase('galet brume cerise falaise tambour voisin merle')
+    const ailleurs = await selDepuisPhrase('galet brume cerise falaise tambour voisin merle')
+    expect(versBase64(ici)).toBe(versBase64(ailleurs))
+  })
+
+  it('rend un sel différent pour une phrase différente', async () => {
+    const a = await selDepuisPhrase('galet brume cerise falaise tambour voisin merle')
+    const b = await selDepuisPhrase('galet brume cerise falaise tambour voisin renard')
+    expect(versBase64(a)).not.toBe(versBase64(b))
+  })
+
+  it('a la longueur attendue par la dérivation', async () => {
+    expect((await selDepuisPhrase('une phrase')).length).toBe(16)
+  })
+
+  it('mène bien à une clé qui déchiffre ce qu’une autre a chiffré', async () => {
+    const phrase = 'galet brume cerise falaise tambour voisin merle'
+
+    // Le premier appareil chiffre…
+    const premier = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    const enveloppe = await chiffrer(premier.chiffrement, { note: 'A bien mangé.' })
+
+    // …le second n'a que la phrase, et relit.
+    const second = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    expect(await dechiffrer(second.chiffrement, enveloppe)).toEqual({ note: 'A bien mangé.' })
+    expect(second.motDePasseAuth).toBe(premier.motDePasseAuth)
   })
 })

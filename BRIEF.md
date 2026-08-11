@@ -200,7 +200,7 @@ Chaque génération enregistre son rapport depuis le début, mais seul le dernie
 Le mot « historique » est réservé : le §7 l'exclut du vocabulaire, où il désignerait le journal des notes.
 
 ### 5.5 Réglages
-Phrase secrète, état de la synchronisation, sauvegarde chiffrée exportable en fichier, suppression d'un enfant et de ses données, restauration. Et une note en clair expliquant ce qui sort de l'appareil et quand (§2.1).
+Phrase secrète, état de la synchronisation, sauvegarde chiffrée exportable en fichier, suppression d'un enfant et de ses données, **tout effacer** (§6.1), restauration. Et une note en clair expliquant ce qui sort de l'appareil et quand (§2.1).
 
 ---
 
@@ -215,8 +215,12 @@ Le volume est minuscule (six enfants, quelques milliers de notes). Inutile d'opt
 - Synchronisation : à l'ouverture, puis toutes les 60 secondes si en ligne. Résolution de conflit au dernier écrit gagnant, avec `updated_at`.
 - **Les suppressions sont des pierres tombales.** Un enregistrement supprimé garde sa ligne avec `deleted_at` renseigné et un `ciphertext` vide. Sans cela, un enfant supprimé sur l'appareil réapparaît à la synchronisation suivante.
 - La clé est dérivée de la phrase secrète par PBKDF2 (≥ 300 000 itérations), conservée en mémoire pour la session et dans IndexedDB uniquement si l'utilisatrice coche « rester connectée sur cet appareil ». La dérivation s'exécute dans un Web Worker : à 300 000 itérations elle bloque le thread principal près d'une seconde sur mobile.
+- **La phrase est tirée au sort, jamais choisie.** Sept mots d'une liste figée de 512, soit 63 bits. Elle est affichée **une seule fois**, au moment où les données partent en ligne, pour être notée. Une phrase inventée par un humain est ce qui casse en pratique la promesse du §2 : on ne laisse donc pas le choix. Les mots sont français, sans accent ni trait d'union — la phrase se recopie à la main sur un second appareil.
+- **La phrase est l'identité du compte.** Le sel n'est plus tiré au sort mais dérivé de la phrase (`SHA-256("maisonnee:sel:v1" || phrase)`), ce qui permet à un appareil qui ne sait rien de retrouver la même clé. Un sel sert à empêcher qu'une table précalculée attaque d'un coup toutes les phrases faibles d'un service ; ici personne ne peut en choisir une faible, et précalculer ne mène nulle part. C'est ce qui rend la reprise possible sans que le serveur détienne quoi que ce soit.
+- **Reprendre sur un autre appareil** : entrer la phrase, la synchronisation fait le reste. La saisie absorbe la casse, les accents et les espaces en trop, et vérifie la forme (sept mots de la liste) avant de lancer la dérivation.
 - **Une seule phrase secrète, deux clés dérivées.** Le serveur a besoin d'un secret pour authentifier, mais la phrase ne doit jamais partir. On dérive `master = PBKDF2(phrase, sel, 300k)`, puis `clé_chiffrement = HKDF(master, "enc")` et `mot_de_passe_auth = HKDF(master, "auth")`. Le serveur ne reçoit que le second, dont on ne peut pas remonter au premier.
 - **Prévoir explicitement le cas de la phrase secrète oubliée** : les données sont irrécupérables. L'interface doit le dire clairement au moment où la phrase est créée, et proposer l'export d'une sauvegarde.
+- **Tout effacer**, en deux gestes distincts, jamais confondus (§5.5) : *effacer cet appareil* vide fiches, notes, rapports et phrase d'ici en laissant le miroir debout — réentrer la phrase ailleurs ramène tout ; *tout effacer, partout* détruit aussi le miroir (`DELETE /api/compte`), et plus rien n'est récupérable. Le second n'est proposé que si une synchronisation est active, et n'efface rien localement tant que le serveur n'a pas confirmé : vider ici pendant que le miroir reste debout perdrait la seule copie encore lisible. Les deux demandent de recopier un mot — une case à cocher se coche par réflexe.
 
 ### 6.2 Dictée
 
@@ -308,6 +312,8 @@ Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la
 **Phase 3** — Pseudonymiseur avec ses tests, micro-API (`db` + `api`), proxy IA, aperçu de l'envoi, génération de rapport, éditeur de relecture, export `.docx` et `.pdf`.
 
 **Phase 4** — Chiffrement client, synchronisation, phrase secrète, sauvegarde exportable.
+
+**L'application démarre vide.** Il n'y a plus de jeu de démonstration : le premier écran qu'une utilisatrice voit est celui qu'elle verra vraiment, un tableau de bord sans enfant et le bouton pour en ajouter un. Les trois enfants fictifs et leurs notes ont rejoint `src/tests/donneesDeTest.ts`, que seuls les tests importent.
 
 **Phase 5** — Fonctionnement hors ligne complet, installation PWA, passe d'accessibilité (focus clavier visible, contrastes, lecteur d'écran), test réel sur iPhone et sur Android. Image de production construite et déployée sur le serveur de l'utilisatrice, HTTPS actif — sans quoi ni la dictée ni l'installation PWA ne fonctionneront sur son téléphone.
 
