@@ -68,13 +68,20 @@ describe("journal d'un enfant", () => {
     expect(screen.getByText(/Refus d'aller se coucher/)).toBeDefined()
   })
 
-  it("bascule vers la fiche et retrouve les champs du §4", async () => {
+  it("bascule vers la fiche, qui ne porte plus que l'identité (§5.2)", async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Fiche' }))
 
     expect(await screen.findByLabelText(/Prénom/)).toBeDefined()
-    expect(screen.getByText('Santé')).toBeDefined()
+    expect(screen.getByLabelText(/Niveau scolaire/)).toBeDefined()
+    expect(screen.getByLabelText(/Type d'accueil/)).toBeDefined()
+
+    // Les blocs santé, administratif, liens familiaux et quotidien ont été
+    // retirés : la fiche ne redemande plus par écrit ce que le journal raconte.
+    expect(screen.queryByText('Cadre administratif')).toBeNull()
+    expect(screen.queryByText('Liens familiaux')).toBeNull()
+    expect(screen.queryByText('Quotidien')).toBeNull()
   })
 })
 
@@ -199,7 +206,7 @@ describe('ajouter un enfant', () => {
       const camille = (await bd.enfants.toArray()).find((e) => e.prenom === 'Camille')
       expect(camille).toBeDefined()
       expect(camille?.initialeNom).toBe('D')
-      expect(camille?.actif).toBe(true)
+      expect(camille?.typeAccueil).toBe('permanent')
       // Les trois premières couleurs sont prises par le jeu de démonstration.
       expect(camille?.couleur).toBe('#3B5FA8')
     })
@@ -313,7 +320,7 @@ describe('dictée locale (§6.2, voie 1)', () => {
   })
 })
 
-describe('rapport assemblé sans IA (§5.4)', () => {
+describe('rapport assemblé sur l’appareil (§5.4)', () => {
   async function ouvrirLeRapport() {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
@@ -330,12 +337,13 @@ describe('rapport assemblé sans IA (§5.4)', () => {
   })
 
   it('assemble le brouillon sans émettre la moindre requête', async () => {
-    // La garantie centrale de ce choix : rien ne sort de l'appareil.
+    // La garantie centrale de ce chemin : rien ne sort de l'appareil, et il
+    // reste donc utilisable hors ligne ou passerelle injoignable.
     const reseau = vi.fn(() => Promise.reject(new Error('aucune requête ne doit partir')))
     vi.stubGlobal('fetch', reseau)
 
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
 
     expect(await screen.findByText(/BROUILLON/)).toBeDefined()
     expect(reseau).not.toHaveBeenCalled()
@@ -344,7 +352,7 @@ describe('rapport assemblé sans IA (§5.4)', () => {
 
   it('range les notes dans les rubriques du §6.4 et les cite telles quelles', async () => {
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
 
     expect(await screen.findByRole('heading', { name: 'Santé' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Synthèse et perspectives' })).toBeDefined()
@@ -356,14 +364,14 @@ describe('rapport assemblé sans IA (§5.4)', () => {
 
   it('signale les rubriques sans note plutôt que de les meubler', async () => {
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
 
     expect(await screen.findByText(/Rubriques sans note sur cette période/)).toBeDefined()
   })
 
   it('propose les exports et garde les notes sources en regard', async () => {
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
 
     expect(await screen.findByRole('button', { name: 'Exporter en Word' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Exporter en PDF' })).toBeDefined()
@@ -372,13 +380,105 @@ describe('rapport assemblé sans IA (§5.4)', () => {
 
   it('enregistre le rapport pour le raccourci « depuis le dernier rapport »', async () => {
     await ouvrirLeRapport()
-    fireEvent.click(await screen.findByRole('button', { name: 'Assembler le brouillon' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assembler sans IA' }))
     await screen.findByText(/BROUILLON/)
 
     await waitFor(async () => {
       const rapports = await bd.rapports.toArray()
       expect(rapports[0]?.contenu).toContain('## Santé')
     })
+  })
+})
+
+describe('rapport rédigé par l’IA (§6.3, §6.4)', () => {
+  async function ouvrirLApercu() {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvrir le journal de Lucas/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Générer un rapport' }))
+    await screen.findByRole('heading', { name: 'Générer un rapport' })
+    fireEvent.click(await screen.findByRole('button', { name: "Rédiger avec l'IA" }))
+    return await screen.findByRole('heading', { name: 'Ce qui va être envoyé' })
+  }
+
+  it("montre la charge utile et n'envoie rien avant confirmation", async () => {
+    // Le §6.3 impose que l'aperçu précède l'envoi. Préparer ne doit toucher au
+    // réseau à aucun moment.
+    const reseau = vi.fn(() => Promise.reject(new Error('aucune requête ne doit partir')))
+    vi.stubGlobal('fetch', reseau)
+
+    await ouvrirLApercu()
+
+    expect(screen.getByRole('button', { name: 'Envoyer et rédiger' })).toBeDefined()
+    expect(reseau).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('pseudonymise : aucune identité dans la charge utile affichée', async () => {
+    await ouvrirLApercu()
+
+    // L'aperçu est sérialisé depuis l'objet réellement posté : ce que ce test
+    // lit à l'écran est ce qui partira.
+    const charge = screen.getByText(/"groupes"/).textContent ?? ''
+
+    // Le prénom de l'enfant, exigence explicite du §6.3.
+    expect(charge).not.toMatch(/Lucas/)
+
+    // La fiche ne porte plus le médecin ni le référent (§5.2) : le « Dr Aubert »
+    // d'une note de démonstration sort donc en clair tant qu'il n'a pas été
+    // déclaré en terme libre. L'aperçu est précisément là pour qu'on le voie.
+    expect(charge).toMatch(/Aubert/)
+  })
+
+  it('poste vers /api/rapport et restitue les identités localement', async () => {
+    // Typé avec ses paramètres : sans cela `mock.calls[0][0]` n'existe pas
+    // pour TypeScript, et l'assertion sur l'URL ne compilerait pas.
+    const reseau = vi.fn((_entree: RequestInfo | URL, _init?: RequestInit) =>
+      Promise.resolve(
+        new Response(JSON.stringify({ contenu: '## Santé\n\n[ENFANT] va bien.' }), { status: 200 }),
+      ),
+    )
+    vi.stubGlobal('fetch', reseau)
+
+    await ouvrirLApercu()
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer et rédiger' }))
+
+    // Le jeton est remplacé sur l'appareil : le serveur n'a jamais vu le prénom.
+    expect(await screen.findByText(/Lucas va bien\./)).toBeDefined()
+    expect(reseau).toHaveBeenCalledTimes(1)
+    expect(reseau.mock.calls[0]?.[0]).toBe('/api/rapport')
+    vi.unstubAllGlobals()
+  })
+
+  it('rassure quand la passerelle est injoignable, sans perdre les notes', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('réseau'))))
+
+    await ouvrirLApercu()
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer et rédiger' }))
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/notes sont intactes/)
+    // On reste sur l'aperçu : l'utilisatrice peut réessayer ou renoncer.
+    expect(screen.getByRole('button', { name: 'Envoyer et rédiger' })).toBeDefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('signale un brouillon tronqué au lieu de le donner pour complet', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ contenu: '## Santé', avertissement: 'Le brouillon a été tronqué' }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    )
+
+    await ouvrirLApercu()
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer et rédiger' }))
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/tronqué/)
+    vi.unstubAllGlobals()
   })
 })
 

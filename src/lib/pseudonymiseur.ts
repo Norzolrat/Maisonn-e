@@ -11,6 +11,13 @@ import type { Enfant } from '../db/types'
  * connaît. Un prénom de frère ou un nom de voisin écrits en texte libre dans une
  * note passeront. D'où la liste de termes libres par enfant, et surtout l'écran
  * d'aperçu du §5.4 qui montre la charge utile réelle avant l'envoi.
+ *
+ * Le filet s'est resserré avec la fiche : tant qu'elle portait le référent ASE,
+ * le service placeur, l'établissement, le médecin et le contact, ces cinq
+ * valeurs alimentaient le masquage sans que personne ait à les saisir deux fois.
+ * La fiche réduite à l'identité (§5.2) ne les connaît plus, et la seule valeur
+ * que le modèle fournit encore est le prénom. Tout le reste passe désormais par
+ * `termesLibres` — qui devient le mécanisme principal, et non plus l'appoint.
  */
 
 export type Table = Map<string, string>
@@ -72,11 +79,6 @@ export function aiguillesPour(enfant: Enfant, termesLibres: readonly string[] = 
     { valeur: `${enfant.prenom} ${enfant.initialeNom}.`, jeton: '[ENFANT]', restitution: enfant.prenom },
     { valeur: `${enfant.prenom} ${enfant.initialeNom}`, jeton: '[ENFANT]', restitution: enfant.prenom },
     { valeur: enfant.prenom, jeton: '[ENFANT]', restitution: enfant.prenom },
-    { valeur: enfant.referentAse, jeton: '[REFERENT]' },
-    { valeur: enfant.servicePlaceur, jeton: '[SERVICE]' },
-    { valeur: enfant.etablissement, jeton: '[ETABLISSEMENT]' },
-    { valeur: enfant.medecin, jeton: '[MEDECIN]' },
-    { valeur: enfant.contactReferent, jeton: '[CONTACT]' },
     ...termesLibres.map((valeur, index) => ({ valeur, jeton: `[AUTRE_${index + 1}]` })),
   ]
 

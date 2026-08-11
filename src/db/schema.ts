@@ -47,9 +47,8 @@ export const bd = new Dexie('cahier') as Dexie & {
 }
 
 bd.version(1).stores({
-  // `actif` n'est délibérément PAS indexé : IndexedDB n'accepte pas les booléens
-  // comme clés, l'index serait silencieusement inopérant. Avec six enfants au
-  // maximum, filtrer en mémoire ne coûte rien. Même raison pour `brouillon`.
+  // `typeAccueil` n'est délibérément PAS indexé : avec six enfants au maximum,
+  // filtrer en mémoire ne coûte rien. Même raison pour `brouillon`.
   enfants: 'id, prenom',
   // [enfantId+date] est l'index du journal (§5.2) : notes d'un enfant, du plus
   // récent au plus ancien, en chargement progressif. C'est la requête la plus
@@ -64,3 +63,63 @@ bd.version(1).stores({
 bd.version(2).stores({
   suivi: 'cle, table, aEnvoyer',
 })
+
+/**
+ * Champs portés par la version 2 de la fiche et retirés depuis. Ils sont
+ * nommés ici, et non devinés, pour que la purge n'emporte que ce qu'on a
+ * décidé d'emporter : un champ ajouté plus tard survivra à cette migration.
+ */
+const CHAMPS_RETIRES = [
+  'actif',
+  'servicePlaceur',
+  'referentAse',
+  'contactReferent',
+  'echeanceMesure',
+  'etablissement',
+  'classe',
+  'suiviScolaire',
+  'medecin',
+  'allergies',
+  'traitements',
+  'suivisSante',
+  'rythmeVisites',
+  'modalitesVisites',
+  'observationsRetours',
+  'sommeil',
+  'alimentation',
+  'interets',
+  'pointsVigilance',
+] as const
+
+/**
+ * Version 3 : la fiche se réduit à l'identité (§5.2).
+ *
+ * Trois mouvements, dans cet ordre :
+ *  - `classe` devient `niveauScolaire`, la seule information de scolarité qui
+ *    reste — la recopier évite de la faire ressaisir ;
+ *  - les statuts disparus (`sequentiel`, `pad`) et les enfants marqués
+ *    `actif: false` passent à `inactif`, qui absorbe l'ancien booléen ;
+ *  - les champs des blocs supprimés sont effacés.
+ *
+ * La purge est délibérée : les laisser en base ferait vivre indéfiniment des
+ * données de santé et d'état civil que plus aucun écran ne montre ni ne permet
+ * d'effacer.
+ */
+bd.version(3)
+  .stores({ enfants: 'id, prenom' })
+  .upgrade((transaction) =>
+    transaction
+      .table('enfants')
+      .toCollection()
+      .modify((enfant: Record<string, unknown>) => {
+        if (typeof enfant.classe === 'string' && enfant.niveauScolaire === undefined) {
+          enfant.niveauScolaire = enfant.classe
+        }
+
+        const statut = enfant.typeAccueil
+        const connu = statut === 'permanent' || statut === 'relais' || statut === 'urgence'
+        if (!connu || enfant.actif === false) enfant.typeAccueil = 'inactif'
+
+        for (const champ of CHAMPS_RETIRES) delete enfant[champ]
+      }),
+  )

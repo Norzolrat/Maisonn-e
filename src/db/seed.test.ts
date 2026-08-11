@@ -30,7 +30,6 @@ describe('jeu de démonstration', () => {
       dateNaissance: '2015-01-01',
       dateArrivee: '2024-01-01',
       typeAccueil: 'permanent',
-      actif: true,
       couleur: '#2E6B5E',
     })
 

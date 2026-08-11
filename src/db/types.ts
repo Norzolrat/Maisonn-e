@@ -3,12 +3,13 @@
  * Ces types sont la référence : ils ne sont pas redéfinis ailleurs.
  */
 
-export type TypeAccueil =
-  | 'permanent'
-  | 'sequentiel' // week-ends, vacances
-  | 'urgence'
-  | 'relais'
-  | 'pad' // placement à domicile
+/**
+ * Statut d'accueil. `inactif` en fait partie plutôt que d'être un booléen à
+ * côté : les deux ne pouvaient que se contredire — un enfant « permanent » et
+ * non actif ne voulait rien dire, et il fallait lire deux champs pour savoir
+ * si l'enfant est là. Un enfant inactif reste consultable.
+ */
+export type TypeAccueil = 'permanent' | 'relais' | 'urgence' | 'inactif'
 
 export type Enfant = {
   id: string
@@ -17,36 +18,13 @@ export type Enfant = {
   dateNaissance: string // ISO
   dateArrivee: string
   typeAccueil: TypeAccueil
-  actif: boolean // un enfant parti reste consultable
+  niveauScolaire?: string // « CE2 », « 6e », « Moyenne section »…
   couleur: string // identifiant visuel, voir §7
+}
 
-  // Cadre administratif
-  servicePlaceur?: string
-  referentAse?: string
-  contactReferent?: string
-  echeanceMesure?: string // date de fin de mesure ou d'audience
-
-  // Scolarité
-  etablissement?: string
-  classe?: string
-  suiviScolaire?: string // PPS, AESH, PPRE...
-
-  // Santé
-  medecin?: string
-  allergies?: string
-  traitements?: string
-  suivisSante?: string // CMP, orthophonie, psychomotricité...
-
-  // Liens familiaux
-  rythmeVisites?: string
-  modalitesVisites?: string // médiatisées, libres, en lieu neutre...
-  observationsRetours?: string
-
-  // Quotidien
-  sommeil?: string
-  alimentation?: string
-  interets?: string
-  pointsVigilance?: string
+/** Un enfant est accueilli tant que son statut n'est pas `inactif`. */
+export function estAccueilli(enfant: Enfant): boolean {
+  return enfant.typeAccueil !== 'inactif'
 }
 
 export type CategorieNote =
@@ -82,11 +60,18 @@ export type Rapport = {
 /** Libellés d'interface. Le §7 impose le vocabulaire : note, journal, fiche, rapport. */
 export const LIBELLE_TYPE_ACCUEIL: Record<TypeAccueil, string> = {
   permanent: 'Accueil permanent',
-  sequentiel: 'Accueil séquentiel',
-  urgence: "Accueil d'urgence",
   relais: 'Accueil relais',
-  pad: 'Placement à domicile',
+  urgence: "Accueil d'urgence",
+  inactif: 'Inactif',
 }
+
+/** L'ordre des statuts dans les listes de choix. */
+export const TYPES_ACCUEIL: readonly TypeAccueil[] = [
+  'permanent',
+  'relais',
+  'urgence',
+  'inactif',
+] as const
 
 export const LIBELLE_CATEGORIE: Record<CategorieNote, string> = {
   observation: 'Observation',

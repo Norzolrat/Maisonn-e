@@ -10,13 +10,8 @@ const lucas: Enfant = {
   dateNaissance: '2017-03-14',
   dateArrivee: '2024-06-01',
   typeAccueil: 'permanent',
-  actif: true,
+  niveauScolaire: 'CE2',
   couleur: '#2E6B5E',
-  referentAse: 'Mme Rivière',
-  servicePlaceur: 'ASE — circonscription Nord',
-  etablissement: 'École élémentaire Jean-Moulin',
-  medecin: 'Dr Aubert',
-  contactReferent: '02 00 00 00 01',
 }
 
 function note(id: string, date: string, categorie: Note['categorie'], contenu: string): Note {
@@ -39,6 +34,13 @@ const notes: Note[] = [
   note('4', '2026-06-20', 'scolarite', 'École élémentaire Jean-Moulin signale des progrès.'),
 ]
 
+/**
+ * L'entourage ne vient plus de la fiche, qui s'est réduite à l'identité (§5.2) :
+ * c'est l'utilisatrice qui le déclare. Les tests le passent donc explicitement,
+ * comme l'appelant réel doit le faire.
+ */
+const ENTOURAGE = ['Mme Rivière', 'Dr Aubert', 'École élémentaire Jean-Moulin']
+
 describe("le test du §6.3 : rien d'identifiant ne doit sortir", () => {
   it("ne laisse aucun prénom d'enfant dans le corps de requête sortant", () => {
     const { charge } = preparerEnvoi({ enfant: lucas, notes, debut: '2026-06-01', fin: '2026-06-30' })
@@ -48,8 +50,28 @@ describe("le test du §6.3 : rien d'identifiant ne doit sortir", () => {
     expect(corpsSortant.toLowerCase()).not.toContain('lucas')
   })
 
-  it("ne laisse sortir aucune des autres identités de la fiche", () => {
+  it("ne laisse sortir aucune des identités déclarées en termes libres", () => {
     const { charge, fuites } = preparerEnvoi({
+      enfant: lucas,
+      notes,
+      debut: '2026-06-01',
+      fin: '2026-06-30',
+      termesLibres: ENTOURAGE,
+    })
+    const corpsSortant = JSON.stringify(charge)
+
+    expect(fuites).toEqual([])
+    for (const identite of ['Rivière', 'Aubert', 'Jean-Moulin']) {
+      expect(corpsSortant).not.toContain(identite)
+    }
+  })
+
+  it("laisse sortir l'entourage non déclaré — la limite assumée du §6.3", () => {
+    // Depuis que la fiche ne porte plus le référent ni le médecin, rien ne les
+    // masque tant que l'utilisatrice ne les a pas saisis. L'écran d'aperçu du
+    // §5.4 est le seul endroit où cela se voit avant l'envoi : ce test existe
+    // pour que la régression soit constatée, pas oubliée.
+    const { charge } = preparerEnvoi({
       enfant: lucas,
       notes,
       debut: '2026-06-01',
@@ -57,10 +79,8 @@ describe("le test du §6.3 : rien d'identifiant ne doit sortir", () => {
     })
     const corpsSortant = JSON.stringify(charge)
 
-    expect(fuites).toEqual([])
-    for (const identite of ['Rivière', 'Aubert', 'Jean-Moulin', 'circonscription']) {
-      expect(corpsSortant).not.toContain(identite)
-    }
+    expect(corpsSortant.toLowerCase()).not.toContain('lucas')
+    expect(corpsSortant).toContain('Aubert')
   })
 
   it('attrape une fuite quand la note contient une variante non masquée', () => {
@@ -129,8 +149,14 @@ describe('preparerEnvoi', () => {
 
 describe('restituer', () => {
   it('remet les identités localement dans la réponse', () => {
-    const { table } = preparerEnvoi({ enfant: lucas, notes, debut: '2026-06-01', fin: '2026-06-30' })
-    const reponse = '## Santé\n\n[ENFANT] a vu [MEDECIN] le 10 juin.'
+    const { table } = preparerEnvoi({
+      enfant: lucas,
+      notes,
+      debut: '2026-06-01',
+      fin: '2026-06-30',
+      termesLibres: ENTOURAGE,
+    })
+    const reponse = '## Santé\n\n[ENFANT] a vu [AUTRE_2] le 10 juin.'
 
     expect(restituer(reponse, table)).toBe('## Santé\n\nLucas a vu Dr Aubert le 10 juin.')
   })
@@ -145,7 +171,28 @@ describe('genererRapport', () => {
       vi.fn(() => Promise.resolve(new Response(JSON.stringify({ contenu: '## Santé' }), { status: 200 }))),
     )
 
-    await expect(genererRapport(charge)).resolves.toBe('## Santé')
+    await expect(genererRapport(charge)).resolves.toEqual({ contenu: '## Santé' })
+    vi.unstubAllGlobals()
+  })
+
+  it('remonte l’avertissement de troncature', async () => {
+    // Un brouillon coupé au milieu d'une rubrique ne doit jamais passer pour
+    // complet : l'écran de relecture s'appuie sur ce champ pour le signaler.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ contenu: '## Santé', avertissement: 'tronqué' }), {
+            status: 200,
+          }),
+        ),
+      ),
+    )
+
+    await expect(genererRapport(charge)).resolves.toEqual({
+      contenu: '## Santé',
+      avertissement: 'tronqué',
+    })
     vi.unstubAllGlobals()
   })
 

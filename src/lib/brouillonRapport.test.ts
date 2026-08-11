@@ -9,7 +9,6 @@ const lucas: Enfant = {
   dateNaissance: '2017-03-14',
   dateArrivee: '2024-06-01',
   typeAccueil: 'permanent',
-  actif: true,
   couleur: '#2E6B5E',
 }
 

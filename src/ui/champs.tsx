@@ -43,35 +43,6 @@ export function ChampTexte({
   )
 }
 
-export function ChampZone({
-  etiquette,
-  valeur,
-  onChange,
-  lignes = 3,
-  indication,
-}: {
-  etiquette: string
-  valeur: string
-  onChange: (valeur: string) => void
-  lignes?: number
-  indication?: string
-}) {
-  const id = useId()
-  return (
-    <div>
-      <Etiquette pour={id} texte={etiquette} />
-      <textarea
-        id={id}
-        value={valeur}
-        rows={lignes}
-        placeholder={indication}
-        onChange={(e) => onChange(e.target.value)}
-        className={CADRE}
-      />
-    </div>
-  )
-}
-
 export function ChampChoix<T extends string>({
   etiquette,
   valeur,

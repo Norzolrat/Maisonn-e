@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { bd } from '../db/schema'
-import { LIBELLE_TYPE_ACCUEIL, type Enfant } from '../db/types'
+import { LIBELLE_TYPE_ACCUEIL, estAccueilli, type Enfant } from '../db/types'
 import { age, formulerAnciennete, ilYAJours, joursDepuis } from '../lib/dates'
 import { useNavigation } from '../etat/navigation'
 import { Bouton, Carte, Ecran, EcranVide, EnTete } from '../ui/elements'
@@ -15,8 +15,8 @@ export function TableauDeBord() {
 
   if (enfants === undefined) return <Ecran>Chargement…</Ecran>
 
-  const accueillis = enfants.filter((e) => e.actif)
-  const partis = enfants.filter((e) => !e.actif)
+  const accueillis = enfants.filter(estAccueilli)
+  const partis = enfants.filter((e) => !estAccueilli(e))
 
   return (
     <>

@@ -41,7 +41,7 @@ Aucune télémétrie, aucun analytics, aucune police ou script chargé depuis un
 
 ### 2.1 La seule sortie de données assumée
 
-La génération de rapport appelle l'API Anthropic, qui est par définition hors du périmètre auto-hébergé. C'est **l'unique flux sortant** de l'application, et il est encadré :
+La génération de rapport appelle la passerelle OmniRoute (`https://ia.sa-info.fr`), qui est par définition hors du périmètre auto-hébergé. C'est **l'unique flux sortant** de l'application, et il est encadré :
 
 - il ne transporte que du texte **pseudonymisé** (§6.3), jamais un identifiant ;
 - il ne part que sur action explicite de l'utilisatrice, après un écran d'aperçu montrant exactement ce qui sera envoyé ;
@@ -79,7 +79,7 @@ Pas de framework d'état lourd. React Context + hooks suffisent pour ce volume.
 |---|---|---|
 | `web` | (défaut) | Node 22 alpine (`Dockerfile.dev`), serveur Vite en mode dev, port 5173, volume monté sur le code avec `node_modules` en volume nommé pour ne pas écraser l'installation du conteneur. Le conteneur tourne sous un utilisateur non root, sans quoi tout ce qu'il écrit dans le dossier monté appartiendrait à root. |
 | `db` | `backend` | Postgres 16, volume nommé pour les données |
-| `api` | `backend` | Deno, la micro-API. Seul détenteur de la clé Anthropic. |
+| `api` | `backend` | Deno, la micro-API. Seul détenteur de la clé OmniRoute. |
 
 `docker compose up` ne démarre que `web` : c'est tout ce qu'il faut jusqu'à la phase 3, et le
 démarrage reste de l'ordre de la seconde. Le backend se lance avec
@@ -91,7 +91,7 @@ Le rechargement à chaud doit fonctionner à travers le volume monté. Sur certa
 
 Build multi-étapes : étape Node pour compiler, puis image finale **Caddy** servant les fichiers statiques. Caddy plutôt que nginx pour le HTTPS automatique et une configuration de dix lignes. L'image finale ne contient ni Node, ni sources, ni `node_modules`.
 
-**Variables d'environnement** — un `.env.example` versionné, un `.env` jamais versionné. Seules les variables `VITE_*` sont injectées au build du front, et elles sont publiques par construction. La clé d'API Anthropic n'apparaît que dans l'environnement du service `api`, jamais dans le service `web`, jamais dans une étape de build du front. Le `.dockerignore` exclut `.env`, `.git` et `node_modules`.
+**Variables d'environnement** — un `.env.example` versionné, un `.env` jamais versionné. Seules les variables `VITE_*` sont injectées au build du front, et elles sont publiques par construction. La clé d'API OmniRoute n'apparaît que dans l'environnement du service `api`, jamais dans le service `web`, jamais dans une étape de build du front. Le `.dockerignore` exclut `.env`, `.git` et `node_modules`.
 
 **Piège à anticiper** — la Web Speech API exige un contexte sécurisé. `localhost` est considéré comme sûr, mais pas une IP de réseau local : tester la dictée sur un téléphone contre le conteneur de développement demandera un service `caddy-dev` en `tls internal` devant Vite. À régler au moment de la phase 2, pas avant.
 
@@ -100,12 +100,9 @@ Build multi-étapes : étape Node pour compiler, puis image finale **Caddy** ser
 ## 4. Modèle de données
 
 ```ts
-type TypeAccueil =
-  | 'permanent'
-  | 'sequentiel'      // week-ends, vacances
-  | 'urgence'
-  | 'relais'
-  | 'pad';            // placement à domicile
+// `inactif` est un statut d'accueil, pas un booléen à côté : les deux ne
+// pouvaient que se contredire. Un enfant inactif reste consultable.
+type TypeAccueil = 'permanent' | 'relais' | 'urgence' | 'inactif';
 
 type Enfant = {
   id: string;
@@ -114,36 +111,8 @@ type Enfant = {
   dateNaissance: string;        // ISO
   dateArrivee: string;
   typeAccueil: TypeAccueil;
-  actif: boolean;               // un enfant parti reste consultable
+  niveauScolaire?: string;      // « CE2 », « 6e », « Moyenne section »…
   couleur: string;              // identifiant visuel, voir §7
-
-  // Cadre administratif
-  servicePlaceur?: string;
-  referentAse?: string;
-  contactReferent?: string;
-  echeanceMesure?: string;      // date de fin de mesure ou d'audience
-
-  // Scolarité
-  etablissement?: string;
-  classe?: string;
-  suiviScolaire?: string;       // PPS, AESH, PPRE...
-
-  // Santé
-  medecin?: string;
-  allergies?: string;
-  traitements?: string;
-  suivisSante?: string;         // CMP, orthophonie, psychomotricité...
-
-  // Liens familiaux
-  rythmeVisites?: string;
-  modalitesVisites?: string;    // médiatisées, libres, en lieu neutre...
-  observationsRetours?: string;
-
-  // Quotidien
-  sommeil?: string;
-  alimentation?: string;
-  interets?: string;
-  pointsVigilance?: string;
 };
 
 type CategorieNote =
@@ -179,6 +148,8 @@ type Rapport = {
 
 La catégorie de note est l'élément central : c'est elle qui permet au rapport de s'organiser sans intervention. Elle doit donc être **choisie en un geste, avec une valeur par défaut** (`observation`) — jamais un formulaire obligatoire.
 
+`Enfant` ne porte que l'identité. Le cadre administratif, la santé, les liens familiaux et le quotidien y figuraient et en ont été retirés : c'était une seconde saisie de ce que le journal raconte déjà, et une fiche qu'on ne remplit qu'à l'arrivée vieillit sans qu'on s'en aperçoive. Ce qui doit être su se dit dans une note, qui est datée. Le niveau scolaire fait exception — il change la lecture d'une note et tient sur une ligne.
+
 ---
 
 ## 5. Écrans
@@ -193,7 +164,7 @@ Deux onglets : **Journal** et **Fiche**.
 
 **Journal** — les notes groupées par jour, du plus récent au plus ancien. Filtres par catégorie. Chargement progressif. Un jour vide n'affiche rien plutôt qu'un vide décoratif.
 
-**Fiche** — les blocs du §4, en édition directe (pas de mode « modifier » séparé). Chaque bloc se replie. Champs tous facultatifs sauf identité et type d'accueil.
+**Fiche** — l'identité du §4, en édition directe (pas de mode « modifier » séparé) : prénom, initiale, date de naissance, date d'arrivée, niveau scolaire, type d'accueil. Seul le niveau scolaire est facultatif. Il n'y a plus de blocs repliables : la fiche tient sur un écran, et changer le type d'accueil pour `inactif` est ce qui sort l'enfant du tableau de bord.
 
 Trois actions accessibles depuis les deux onglets : **Écrire**, **Dicter**, **Générer un rapport**.
 
@@ -258,23 +229,24 @@ type Pseudonymiseur = {
 
 Remplacements, avant envoi :
 - prénom et initiale de l'enfant → `[ENFANT]`
-- nom du référent ASE, du service placeur, de l'établissement scolaire, du médecin → `[REFERENT]`, `[SERVICE]`, `[ETABLISSEMENT]`, `[MEDECIN]`
-- termes libres ajoutés par l'utilisatrice pour cet enfant → `[AUTRE]`
+- termes libres déclarés par l'utilisatrice pour cet enfant → `[AUTRE_1]`, `[AUTRE_2]`…
 - toute occurrence de ces valeurs dans le corps des notes, casse et accents insensibles
 
 Le remplacement inverse s'applique **localement** sur la réponse reçue. Écrire un test qui échoue si un prénom d'enfant apparaît dans le corps de requête sortant.
 
 **Limite à assumer et à afficher.** Le module ne masque que les valeurs qu'il connaît. Un prénom de frère, un nom de voisin ou un lieu-dit écrits en texte libre dans une note passeront. D'où deux garde-fous : la liste de termes libres par enfant, et l'écran d'aperçu du §5.4 qui montre la charge utile réelle avant l'envoi.
 
+Cette limite s'est élargie avec la fiche. Tant qu'elle portait le référent ASE, le service placeur, l'établissement et le médecin, ces quatre valeurs alimentaient le masquage sans que personne ait à les saisir : les jetons `[REFERENT]`, `[SERVICE]`, `[ETABLISSEMENT]` et `[MEDECIN]` venaient du §4. La fiche réduite à l'identité ne les connaît plus, et **le prénom est désormais la seule valeur que le modèle fournit**. Les termes libres deviennent le mécanisme principal, et non plus l'appoint — or **aucun écran ne permet encore de les saisir** : c'est le prochain chantier du §6.3, et jusque-là l'écran d'aperçu est le seul rempart entre une note nommant un médecin et la passerelle.
+
 ### 6.4 Génération du rapport
 
-**Le brouillon est assemblé sur l'appareil, sans intelligence artificielle.** Les notes retenues sont réparties dans les rubriques ci-dessous, triées par date et **citées telles qu'elles ont été écrites**. Aucune phrase n'est produite par une machine : l'application range et recopie.
+Deux chemins sont offerts, et le choix se fait à chaque rapport.
 
-Ce choix rend l'invention d'un fait — « l'échec le plus grave possible » du §9 — impossible par construction, plutôt que simplement improbable. La relecture consiste dès lors à rédiger les liaisons et la synthèse, non à vérifier chaque affirmation. Le rapport se prépare hors ligne, sans clé d'API, sans que rien ne sorte de l'appareil.
+**Rédiger avec l'IA.** Les notes pseudonymisées (§6.3) sont envoyées à la passerelle OmniRoute, qui rédige le brouillon. Le chemin est contraint : un écran d'aperçu montre la charge utile réelle avant tout envoi, l'envoi est refusé si une identité y subsiste, et les identités sont restituées **localement** sur la réponse. La clé d'API n'existe que dans l'environnement du service `api`. Le modèle est configurable par `OMNIROUTE_MODELE` ; par défaut `claude/claude-sonnet-5-high`, où le suffixe d'effort remplace le réglage `effort` de l'API directe. Une génération de trimestre demande une quinzaine de secondes.
 
-La rubrique « Synthèse et perspectives » reste vide, à rédiger : c'est là que s'exerce son jugement professionnel, et aucune machine n'a à l'écrire à sa place. Une rubrique qu'aucune note n'alimente n'est pas remplie de généralités — elle est signalée en fin de document.
+**Assembler sans IA.** Les notes retenues sont réparties dans les rubriques ci-dessous, triées par date et **citées telles qu'elles ont été écrites**. Aucune phrase n'est produite par une machine : l'application range et recopie. L'invention d'un fait — « l'échec le plus grave possible » du §9 — y est impossible par construction. La rubrique « Synthèse et perspectives » reste vide, à rédiger. Ce chemin fonctionne hors ligne, sans clé, sans que rien ne sorte de l'appareil : c'est aussi le repli quand la passerelle est injoignable, ce que le §2 impose de prévoir.
 
-La génération par un modèle reste écrite et testée (pseudonymiseur du §6.3, route `/api/rapport`, modèle `claude-sonnet-5`). Y revenir demande une clé d'API et de rebrancher l'écran ; le coût mesuré est de trois à six centimes par rapport.
+Dans les deux cas, une rubrique qu'aucune note n'alimente n'est pas remplie de généralités. Le brouillon rédigé par l'IA reste un brouillon : la relecture côte à côte avec les notes sources (§5.4) n'est pas facultative, et un brouillon tronqué est signalé comme tel plutôt que donné pour complet.
 
 Structure fixe : **Santé — Scolarité — Développement et comportement — Socialisation — Relations familiales — Autonomie — Synthèse et perspectives**.
 
@@ -345,10 +317,12 @@ Livrer et faire valider phase par phase. Ne pas commencer une phase avant que la
 | Backend | Supabase managé, Francfort | Postgres + micro-API auto-hébergés | Le serveur ne voit que des blobs chiffrés : RLS, PostgREST, realtime et storage n'ont rien à opérer. Deux conteneurs au lieu de dix. |
 | Dictée | Web Speech si disponible | Local d'abord, cloud avec consentement explicite, micro du clavier en repli | La Web Speech API transmet l'audio aux serveurs du navigateur par défaut, ce qui contredit le §2. Le mode local (Chrome 139+) lève le conflit quand il est disponible. |
 | Backend en phase 0 | Service compose dès la phase 0 | Profil compose, mis au point en phase 3 | Le critère de validation de la phase 0 ne porte que sur l'application dans le navigateur. |
-| Modèle IA | `claude-sonnet-4-6` | `claude-sonnet-5` | Sonnet actuel, même palier tarifaire, suivi d'instructions plus littéral — ce qui sert directement la règle « aucune information absente des notes ». |
+| Modèle IA | `claude-sonnet-4-6` | `claude/claude-sonnet-5-high` via OmniRoute | Sonnet actuel, suivi d'instructions plus littéral — ce qui sert directement la règle « aucune information absente des notes ». Servi par la passerelle plutôt qu'en appel direct. |
 | Voie 2 de la dictée | Reconnaissance en ligne du navigateur, avec consentement | Transcription par un service Whisper auto-hébergé | Firefox n'a jamais livré la Web Speech API et la plupart des Android n'ont pas de modèle local : la voie 1 seule ne couvrait qu'une minorité d'appareils. L'audio sort de l'appareil mais reste dans l'infrastructure de l'utilisatrice, au lieu de partir chez l'éditeur du navigateur. |
 | Phrase secrète | Implicite | Facultative, et ne commande que la synchronisation | Sans elle, l'application reste entièrement locale — ce qu'elle doit savoir faire de toute façon (§2). L'imposer aurait fait payer une phrase secrète à qui ne synchronise pas. |
 | Gris de service | `#6B7688` | `#687284` | 4,33:1 sur le papier, sous le seuil de lisibilité, alors que le §7 place la lisibilité avant tout le reste. |
-| Génération du rapport | Appel à un modèle, pseudonymisé | Brouillon assemblé localement, sans IA | L'invention d'un fait devient impossible par construction plutôt qu'improbable, et le rapport se prépare hors ligne, sans clé ni sortie de données. La voie IA reste écrite et testée, débranchée de l'interface. |
+| Génération du rapport | Appel à un modèle, pseudonymisé | Les deux, au choix à chaque rapport | La rédaction par l'IA passe par OmniRoute, derrière l'aperçu obligatoire du §6.3. L'assemblage local reste offert : il fonctionne hors ligne, rend l'invention d'un fait impossible par construction, et sert de repli quand la passerelle est injoignable. |
+| Fiche enfant | Six blocs repliables : identité, administratif, scolarité, santé, liens familiaux, quotidien | L'identité seule, plus le niveau scolaire | Les cinq autres blocs redemandaient par écrit ce que le journal date et raconte, et une fiche remplie à l'arrivée vieillit sans qu'on s'en aperçoive. Contrepartie assumée : le pseudonymiseur perd quatre des valeurs qu'il masquait automatiquement (§6.3). |
+| Statut d'accueil | Cinq types, plus un booléen `actif` | Quatre types, `inactif` compris | Les deux champs ne pouvaient que se contredire — un enfant « permanent » et non actif ne voulait rien dire — et il fallait en lire deux pour savoir si l'enfant est là. `sequentiel` et `pad` ne servaient pas. |
 
 **Avant la mise en service réelle**, vérifier auprès de l'employeur de l'utilisatrice (département ou association) ce que sa politique autorise en matière d'outil personnel de traitement de données d'enfants confiés. Certains services imposent leur propre logiciel, et cette réponse peut changer l'usage prévu.
