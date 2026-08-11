@@ -50,6 +50,39 @@ async function composer(cote, occupation) {
     .toBuffer()
 }
 
+/**
+ * La marque affichée dans l'interface, au format du dessin et non dans un carré.
+ *
+ * Le dessin est plus haut que large : l'inscrire dans un carré lui ajoutait une
+ * dizaine de pixels de vide de chaque côté, soit un cinquième de la largeur pour
+ * rien. Ici la pastille épouse le dessin, avec juste assez de marge pour que
+ * l'encre ne touche pas les coins arrondis.
+ *
+ * @param {number} hauteur hauteur de l'image finale, en pixels
+ * @param {number} marge   part de la hauteur laissée en marge (0–1)
+ */
+async function composerMarque(hauteur, marge) {
+  const dessinHaut = Math.round(hauteur * (1 - marge))
+  const dessinLarge = Math.round(dessinHaut * (CADRE.width / CADRE.height))
+  const largeur = Math.round(dessinLarge + (hauteur - dessinHaut))
+
+  const dessin = await sharp(SOURCE)
+    .extract(CADRE)
+    .resize(dessinLarge, dessinHaut, { fit: 'fill' })
+    .toBuffer()
+
+  return {
+    largeur,
+    hauteur,
+    donnees: await sharp({
+      create: { width: largeur, height: hauteur, channels: 3, background: FOND },
+    })
+      .composite([{ input: dessin, gravity: 'centre' }])
+      .png({ compressionLevel: 9, palette: true, colours: 128, dither: 0 })
+      .toBuffer(),
+  }
+}
+
 mkdirSync(SORTIE, { recursive: true })
 
 const fichiers = [
@@ -62,8 +95,6 @@ const fichiers = [
   // Favicon : deux tailles fixes, car les navigateurs les affichent tel quel.
   ['favicon-32.png', 32, 0.94],
   ['favicon-16.png', 16, 0.94],
-  // Marque affichée dans l'interface.
-  ['logo.png', 128, 0.94],
 ]
 
 for (const [nom, cote, occupation] of fichiers) {
@@ -71,3 +102,13 @@ for (const [nom, cote, occupation] of fichiers) {
   await sharp(donnees).toFile(join(SORTIE, nom))
   console.log(`public/${nom}  ${cote}×${cote}  (${donnees.length} octets)`)
 }
+
+// La marque n'est pas une icône : elle n'a pas à tenir dans un carré. Rendue en
+// 256 de haut pour rester nette sur un écran à forte densité, affichée bien plus
+// petite — les dimensions à poser sur la balise sont celles annoncées ici.
+const marque = await composerMarque(256, 0.06)
+await sharp(marque.donnees).toFile(join(SORTIE, 'logo.png'))
+console.log(
+  `public/logo.png  ${marque.largeur}×${marque.hauteur}  (${marque.donnees.length} octets)` +
+    `  — rapport ${(marque.largeur / marque.hauteur).toFixed(4)}`,
+)

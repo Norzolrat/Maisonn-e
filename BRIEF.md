@@ -284,6 +284,8 @@ Chaque note est datée, heure comprise quand elle en porte une, et le registre r
 
 L'application se consulte dans une cuisine, entre deux gestes, souvent d'une main. **Lisibilité et taille des cibles priment sur tout le reste.**
 
+**La marque** — le dessin de la maisonnée — accompagne le titre du tableau de bord. Elle est **plus haute que large** et s'affiche telle quelle : l'inscrire dans un carré lui ajoutait un cinquième de largeur en vide. Sa pastille claire est assumée, y compris en thème sombre : le dessin est à l'encre, transparent il disparaîtrait.
+
 **Métaphore directrice : l'intercalaire de classeur.** Chaque enfant possède une couleur qui l'accompagne partout — languette sur sa carte, bande latérale sur ses notes, filet en tête de sa fiche. C'est le seul repère nécessaire pour savoir où l'on se trouve : ni titre à lire, ni icône à décoder. C'est l'élément signature, tout le reste doit rester sobre.
 
 - **Palette** — fond papier `#FAF8F5`, encre `#1C2A38`, gris de service `#687284`, alerte discrète `#8B5E34`. (Le gris était `#6B7688` ; mesuré à 4,33:1 sur le papier, sous le seuil de 4,5 exigé pour du texte courant, il a été assombri au minimum nécessaire à teinte et saturation identiques.) Six couleurs d'enfant nettement distinctes même côte à côte : `#2E6B5E`, `#7A4A7C`, `#B5563F`, `#3B5FA8`, `#8A7220`, `#4A6572`.

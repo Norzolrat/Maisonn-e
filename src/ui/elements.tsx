@@ -126,13 +126,19 @@ export function EnTete({
             // Décorative : le titre juste à côté dit déjà le nom, un lecteur
             // d'écran n'a pas à l'entendre deux fois. Le fond clair du dessin
             // est assumé comme une pastille, lisible dans les deux thèmes.
+            //
+            // Les dimensions posées sont celles du fichier : le navigateur en
+            // tire le rapport et réserve la place avant même de l'avoir chargé,
+            // pendant que la hauteur CSS commande la taille réelle. Le dessin
+            // étant plus haut que large, lui imposer un carré lui remettrait la
+            // marge latérale qu'on vient de lui retirer.
             <img
               src="/logo.png"
               alt=""
               aria-hidden
-              width={44}
-              height={44}
-              className="shrink-0 rounded-lg"
+              width={225}
+              height={256}
+              className="h-16 w-auto shrink-0 rounded-lg"
             />
           ) : null}
           <div>
