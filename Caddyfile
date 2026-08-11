@@ -29,9 +29,12 @@
 	handle {
 		root * /srv
 
-		# Point d'entrée et service worker : jamais en cache, sinon une mise à jour
-		# de l'application ne parvient jamais au téléphone.
-		@volatil path /index.html / /sw.js /registerSW.js /manifest.webmanifest
+		# Point d'entrée, service worker, manifeste et icônes : jamais en cache.
+		# Ces fichiers gardent le même nom d'une version à l'autre — contrairement
+		# aux assets, versionnés par empreinte — donc sans revalidation un
+		# navigateur resservirait indéfiniment l'ancienne icône après un
+		# changement de logo. Ils pèsent quelques dizaines de kilo-octets.
+		@volatil path /index.html / /sw.js /registerSW.js /manifest.webmanifest /favicon-*.png /icone-*.png /apple-touch-icon.png /logo.png
 		header @volatil Cache-Control "no-cache"
 
 		# Assets versionnés par Vite (empreinte dans le nom) : immuables.

@@ -53,8 +53,15 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
       },
       devOptions: {
-        // Service worker désactivé en développement : il masquerait le HMR.
-        enabled: false,
+        // Activé pour que le manifeste existe aussi en développement : sans lui,
+        // installer l'application depuis un tunnel donne une icône de repli, et
+        // c'est en développement qu'on teste sur téléphone.
+        // Le service worker de développement ne précache rien ; le rechargement
+        // à chaud a été vérifié après l'avoir activé, pas supposé intact.
+        enabled: true,
+        type: 'module',
+        navigateFallback: 'index.html',
+        suppressWarnings: true,
       },
     }),
   ],
