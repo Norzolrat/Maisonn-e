@@ -16,9 +16,19 @@ const url =
 
 export const sql = postgres(url, { max: 4, onnotice: () => {} })
 
+/**
+ * Plusieurs comptes cohabitent, chacun désigné par l'identifiant dérivé de sa
+ * phrase (§6.1). Le serveur ne sait rien d'autre d'eux : ni qui, ni combien de
+ * personnes, ni ce que contiennent leurs enregistrements.
+ *
+ * Le schéma a d'abord été mono-compte — `compte(id int check (id = 1))` — et la
+ * migration ci-dessous relâche cette contrainte **sans rien détruire**. Le
+ * compte déjà en place n'a pas d'identifiant, et le serveur ne peut pas le
+ * calculer : il faut la phrase, qu'il n'a jamais vue. Il l'adoptera donc à la
+ * première connexion de son propriétaire, qui la prouve en présentant le secret
+ * d'authentification — voir `verifierCompte`.
+ */
 export async function preparerSchema(): Promise<void> {
-  // Un seul compte : l'application est mono-utilisatrice (§1). La contrainte le
-  // dit au schéma plutôt qu'au code.
   await sql`
     create table if not exists compte (
       id int primary key default 1 check (id = 1),
@@ -44,6 +54,30 @@ export async function preparerSchema(): Promise<void> {
     )
   `
   await sql`create index if not exists enregistrement_modifie_le on enregistrement (modifie_le)`
+
+  // ── Passage au multi-compte ───────────────────────────────────────────────
+  // Écrit en `add column if not exists` plutôt qu'en table neuve : la base d'une
+  // utilisatrice qui a déjà synchronisé doit traverser la mise à jour intacte.
+  await sql`alter table compte add column if not exists identifiant text`
+  await sql`create unique index if not exists compte_identifiant on compte (identifiant)`
+  // `id` perd sa contrainte à 1 et son rôle de clé : c'est l'identifiant qui
+  // désigne un compte. La colonne reste, en séquence, pour ne pas avoir à
+  // recréer la table sous les lignes existantes.
+  await sql`alter table compte drop constraint if exists compte_id_check`
+  await sql`create sequence if not exists compte_id_seq owned by compte.id`
+  await sql`select setval('compte_id_seq', greatest(1, coalesce((select max(id) from compte), 1)))`
+  await sql`alter table compte alter column id set default nextval('compte_id_seq')`
+
+  await sql`alter table jeton add column if not exists compte_id text`
+  await sql`alter table enregistrement add column if not exists compte_id text`
+  // Un identifiant d'enregistrement n'est unique que **dans** un compte : deux
+  // comptes peuvent porter le même `notes:<uuid>` sans se marcher dessus.
+  await sql`alter table enregistrement drop constraint if exists enregistrement_pkey`
+  await sql`
+    create unique index if not exists enregistrement_compte_id
+    on enregistrement (compte_id, id)
+  `
+  await sql`create index if not exists jeton_compte on jeton (compte_id)`
 }
 
 // ── Authentification ────────────────────────────────────────────────────────
@@ -82,44 +116,91 @@ function egaliteConstante(a: string, b: string): boolean {
   return difference === 0
 }
 
-export async function compteExiste(): Promise<boolean> {
-  const lignes = await sql`select 1 from compte where id = 1`
+export async function compteExiste(identifiant: string): Promise<boolean> {
+  const lignes = await sql`select 1 from compte where identifiant = ${identifiant}`
   return lignes.length > 0
 }
 
-export async function creerCompte(motDePasseAuth: string): Promise<void> {
+export async function creerCompte(identifiant: string, motDePasseAuth: string): Promise<void> {
   const sel = crypto.getRandomValues(new Uint8Array(16))
   const hachage = await hacher(motDePasseAuth, sel)
   const selHexa = [...sel].map((o) => o.toString(16).padStart(2, '0')).join('')
-  await sql`insert into compte (id, hachage, sel) values (1, ${hachage}, ${selHexa})`
+  await sql`
+    insert into compte (identifiant, hachage, sel) values (${identifiant}, ${hachage}, ${selHexa})
+  `
 }
 
-export async function verifierCompte(motDePasseAuth: string): Promise<boolean> {
+/**
+ * Vérifie qu'une phrase ouvre bien ce compte, et rend son identifiant.
+ *
+ * Deux chemins, et le second n'existe que le temps d'une migration :
+ *
+ *  1. le compte est trouvé par son identifiant, on compare les hachages ;
+ *  2. aucun compte ne porte cet identifiant, mais il en reste un **sans**
+ *     identifiant — l'unique compte d'avant le multi-compte. Le serveur ne peut
+ *     pas calculer le sien, faute de connaître la phrase ; en revanche, celui
+ *     qui présente le bon secret d'authentification en est le propriétaire. Le
+ *     compte adopte alors l'identifiant présenté, et ses enregistrements le
+ *     suivent. Une fois adopté, ce chemin ne se représente plus.
+ */
+export async function verifierCompte(
+  identifiant: string,
+  motDePasseAuth: string,
+): Promise<boolean> {
   const lignes = await sql<{ hachage: string; sel: string }[]>`
-    select hachage, sel from compte where id = 1
+    select hachage, sel from compte where identifiant = ${identifiant}
   `
   const compte = lignes[0]
-  if (!compte) return false
-  const attendu = await hacher(motDePasseAuth, hexaVersOctets(compte.sel))
-  return egaliteConstante(attendu, compte.hachage)
+  if (compte) {
+    const attendu = await hacher(motDePasseAuth, hexaVersOctets(compte.sel))
+    return egaliteConstante(attendu, compte.hachage)
+  }
+
+  return await adopterLeCompteHerite(identifiant, motDePasseAuth)
 }
 
-export async function creerJeton(): Promise<string> {
+async function adopterLeCompteHerite(
+  identifiant: string,
+  motDePasseAuth: string,
+): Promise<boolean> {
+  const lignes = await sql<{ id: number; hachage: string; sel: string }[]>`
+    select id, hachage, sel from compte where identifiant is null order by id limit 1
+  `
+  const herite = lignes[0]
+  if (!herite) return false
+
+  const attendu = await hacher(motDePasseAuth, hexaVersOctets(herite.sel))
+  if (!egaliteConstante(attendu, herite.hachage)) return false
+
+  await sql.begin(async (tx) => {
+    await tx`update compte set identifiant = ${identifiant} where id = ${herite.id}`
+    // Les enregistrements d'alors n'étaient rattachés à rien : ils le sont
+    // maintenant à leur compte, qui vient de se nommer.
+    await tx`update enregistrement set compte_id = ${identifiant} where compte_id is null`
+    await tx`update jeton set compte_id = ${identifiant} where compte_id is null`
+  })
+  return true
+}
+
+export async function creerJeton(compteId: string): Promise<string> {
   const valeur = [...crypto.getRandomValues(new Uint8Array(32))]
     .map((o) => o.toString(16).padStart(2, '0'))
     .join('')
-  await sql`insert into jeton (valeur) values (${valeur})`
+  await sql`insert into jeton (valeur, compte_id) values (${valeur}, ${compteId})`
   return valeur
 }
 
-export async function jetonValide(valeur: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(valeur)) return false
-  const lignes = await sql`select 1 from jeton where valeur = ${valeur}`
-  return lignes.length > 0
+/** Le compte que désigne un jeton, ou `null` s'il n'en désigne aucun. */
+export async function compteDuJeton(valeur: string): Promise<string | null> {
+  if (!/^[0-9a-f]{64}$/.test(valeur)) return null
+  const lignes = await sql<{ compte_id: string | null }[]>`
+    select compte_id from jeton where valeur = ${valeur}
+  `
+  return lignes[0]?.compte_id ?? null
 }
 
-export async function revoquerJetons(): Promise<void> {
-  await sql`delete from jeton`
+export async function revoquerJetons(compteId: string): Promise<void> {
+  await sql`delete from jeton where compte_id = ${compteId}`
 }
 
 // ── Enregistrements chiffrés ────────────────────────────────────────────────
@@ -133,15 +214,17 @@ export type Enveloppe = {
   iv: string
 }
 
-export async function depuis(horodatage: string | null): Promise<Enveloppe[]> {
+export async function depuis(compteId: string, horodatage: string | null): Promise<Enveloppe[]> {
   const lignes = horodatage
     ? await sql`
         select id, type, modifie_le, supprime_le, ciphertext, iv
-        from enregistrement where modifie_le > ${horodatage} order by modifie_le
+        from enregistrement
+        where compte_id = ${compteId} and modifie_le > ${horodatage}
+        order by modifie_le
       `
     : await sql`
         select id, type, modifie_le, supprime_le, ciphertext, iv
-        from enregistrement order by modifie_le
+        from enregistrement where compte_id = ${compteId} order by modifie_le
       `
 
   return lignes.map((l) => ({
@@ -159,14 +242,17 @@ export async function depuis(horodatage: string | null): Promise<Enveloppe[]> {
  * clause `where` : une écriture concurrente plus ancienne ne peut pas écraser
  * une plus récente, même si les deux arrivent en même temps.
  */
-export async function enregistrer(enveloppes: readonly Enveloppe[]): Promise<void> {
+export async function enregistrer(
+  compteId: string,
+  enveloppes: readonly Enveloppe[],
+): Promise<void> {
   if (enveloppes.length === 0) return
   await sql.begin(async (tx) => {
     for (const e of enveloppes) {
       await tx`
-        insert into enregistrement (id, type, modifie_le, supprime_le, ciphertext, iv)
-        values (${e.id}, ${e.type}, ${e.modifieLe}, ${e.supprimeLe}, ${e.ciphertext}, ${e.iv})
-        on conflict (id) do update set
+        insert into enregistrement (compte_id, id, type, modifie_le, supprime_le, ciphertext, iv)
+        values (${compteId}, ${e.id}, ${e.type}, ${e.modifieLe}, ${e.supprimeLe}, ${e.ciphertext}, ${e.iv})
+        on conflict (compte_id, id) do update set
           type = excluded.type,
           modifie_le = excluded.modifie_le,
           supprime_le = excluded.supprime_le,
@@ -179,22 +265,22 @@ export async function enregistrer(enveloppes: readonly Enveloppe[]): Promise<voi
 }
 
 /**
- * Efface le compte et tout ce qu'il porte.
+ * Efface un compte et tout ce qu'il porte — **le sien seulement**.
  *
  * Irréversible et voulu tel : c'est la seule façon, pour une utilisatrice qui
- * arrête, de savoir que le miroir n'existe plus. Les trois tables tombent dans
- * la même transaction — un compte effacé qui laisserait ses enregistrements
+ * arrête, de savoir que son miroir n'existe plus. Les trois tables sont purgées
+ * dans la même transaction — un compte effacé qui laisserait ses enregistrements
  * derrière lui les rendrait inaccessibles sans les supprimer, ce qui est le pire
  * des deux mondes.
  *
- * Le serveur redevient vierge : la route de création de compte accepte à nouveau
- * une phrase, comme au premier démarrage.
+ * Les autres comptes du serveur ne sont pas touchés : chaque clause porte
+ * l'identifiant, et il vient du jeton présenté.
  */
-export async function effacerCompteEtDonnees(): Promise<void> {
+export async function effacerCompteEtDonnees(compteId: string): Promise<void> {
   await sql.begin(async (transaction) => {
-    await transaction`delete from enregistrement`
-    await transaction`delete from jeton`
-    await transaction`delete from compte`
+    await transaction`delete from enregistrement where compte_id = ${compteId}`
+    await transaction`delete from jeton where compte_id = ${compteId}`
+    await transaction`delete from compte where identifiant = ${compteId}`
   })
 }
 

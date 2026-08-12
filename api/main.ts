@@ -13,6 +13,7 @@
 
 import { Hono } from 'npm:hono@^4.13.1'
 import {
+  compteDuJeton,
   compteExiste,
   creerCompte,
   creerJeton,
@@ -20,7 +21,6 @@ import {
   effacerCompteEtDonnees,
   enregistrer,
   horodatageServeur,
-  jetonValide,
   preparerSchema,
   revoquerJetons,
   verifierCompte,
@@ -136,39 +136,52 @@ app.get('/api/sante', (c) => c.json({ etat: 'ok' }))
 // Le serveur ne voit jamais la phrase secrète, seulement un secret dérivé dont
 // on ne peut pas remonter à elle. Il le rehache avant de le stocker.
 
-app.get('/api/compte', async (c) => c.json({ existe: await compteExiste() }))
+const HEXA_256 = /^[0-9a-f]{64}$/
+
+/** Lit `{ identifiant, motDePasseAuth }`, ou rend `null` si la forme cloche. */
+async function lireIdentite(
+  c: { req: { json: () => Promise<unknown> } },
+): Promise<{ identifiant: string; secret: string } | null> {
+  const corps = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  const identifiant = corps?.identifiant
+  const secret = corps?.motDePasseAuth
+  if (typeof identifiant !== 'string' || !HEXA_256.test(identifiant)) return null
+  if (typeof secret !== 'string' || !HEXA_256.test(secret)) return null
+  return { identifiant, secret }
+}
 
 app.post('/api/compte', async (c) => {
   if (Deno.env.get('INSCRIPTION_OUVERTE') === '0') {
     return c.json({ erreur: 'La création de compte est fermée sur ce serveur.' }, 403)
   }
-  if (await compteExiste()) {
-    return c.json({ erreur: 'Un compte existe déjà sur ce serveur.' }, 409)
+
+  const identite = await lireIdentite(c)
+  if (!identite) return c.json({ erreur: 'Secret invalide.' }, 400)
+
+  // Une phrase, un compte : plusieurs cohabitent sur le serveur sans se voir.
+  // Retomber sur un identifiant déjà pris supposerait d'avoir retiré deux fois
+  // la même phrase sur 63 bits — c'est en pratique la même personne qui rejoue.
+  if (await compteExiste(identite.identifiant)) {
+    return c.json({ erreur: 'Cette phrase secrète est déjà utilisée.' }, 409)
   }
 
-  const corps = await c.req.json().catch(() => null)
-  const secret = (corps as { motDePasseAuth?: unknown } | null)?.motDePasseAuth
-  if (typeof secret !== 'string' || !/^[0-9a-f]{64}$/.test(secret)) {
-    return c.json({ erreur: 'Secret invalide.' }, 400)
-  }
-
-  await creerCompte(secret)
-  return c.json({ jeton: await creerJeton() })
+  await creerCompte(identite.identifiant, identite.secret)
+  return c.json({ jeton: await creerJeton(identite.identifiant) })
 })
 
 app.post('/api/session', async (c) => {
-  const corps = await c.req.json().catch(() => null)
-  const secret = (corps as { motDePasseAuth?: unknown } | null)?.motDePasseAuth
-  if (typeof secret !== 'string' || !(await verifierCompte(secret))) {
+  const identite = await lireIdentite(c)
+  if (!identite || !(await verifierCompte(identite.identifiant, identite.secret))) {
     // Message unique : ne pas révéler si c'est le compte ou le secret qui cloche.
     return c.json({ erreur: 'Phrase secrète incorrecte.' }, 401)
   }
-  return c.json({ jeton: await creerJeton() })
+  return c.json({ jeton: await creerJeton(identite.identifiant) })
 })
 
 app.delete('/api/session', async (c) => {
-  if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
-  await revoquerJetons()
+  const compte = await compteDeLaRequete(c.req.header('authorization'))
+  if (!compte) return c.json({ erreur: 'Non autorisé.' }, 401)
+  await revoquerJetons(compte)
   return c.json({ etat: 'ok' })
 })
 
@@ -181,14 +194,22 @@ app.delete('/api/session', async (c) => {
  * miroir qu'il ne peut même pas lire.
  */
 app.delete('/api/compte', async (c) => {
-  if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
-  await effacerCompteEtDonnees()
+  const compte = await compteDeLaRequete(c.req.header('authorization'))
+  if (!compte) return c.json({ erreur: 'Non autorisé.' }, 401)
+  await effacerCompteEtDonnees(compte)
   return c.json({ etat: 'ok' })
 })
 
-async function autorise(entete: string | undefined): Promise<boolean> {
+/**
+ * Le compte que désigne le jeton d'une requête, ou `null`.
+ *
+ * C'est ici, et nulle part ailleurs, que se décide **à quelles données** une
+ * requête a droit : aucune route ne reçoit d'identifiant de compte du client.
+ * Un jeton volé ne donne accès qu'au compte pour lequel il a été émis.
+ */
+async function compteDeLaRequete(entete: string | undefined): Promise<string | null> {
   const jeton = entete?.startsWith('Bearer ') ? entete.slice(7) : ''
-  return jeton !== '' && (await jetonValide(jeton))
+  return jeton === '' ? null : await compteDuJeton(jeton)
 }
 
 // ── Synchronisation (§6.1) ──────────────────────────────────────────────────
@@ -196,17 +217,19 @@ async function autorise(entete: string | undefined): Promise<boolean> {
 // quel enfant il s'agit : il compare des dates et recopie des octets.
 
 app.get('/api/sync', async (c) => {
-  if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
+  const compte = await compteDeLaRequete(c.req.header('authorization'))
+  if (!compte) return c.json({ erreur: 'Non autorisé.' }, 401)
 
   const depuisQuand = c.req.query('depuis') ?? null
   return c.json({
-    enregistrements: await depuis(depuisQuand),
+    enregistrements: await depuis(compte, depuisQuand),
     horodatage: await horodatageServeur(),
   })
 })
 
 app.post('/api/sync', async (c) => {
-  if (!(await autorise(c.req.header('authorization')))) return c.json({ erreur: 'Non autorisé.' }, 401)
+  const compte = await compteDeLaRequete(c.req.header('authorization'))
+  if (!compte) return c.json({ erreur: 'Non autorisé.' }, 401)
 
   const corps = await c.req.json().catch(() => null)
   const brutes = (corps as { enregistrements?: unknown } | null)?.enregistrements
@@ -234,7 +257,7 @@ app.post('/api/sync', async (c) => {
     })
   }
 
-  await enregistrer(enveloppes)
+  await enregistrer(compte, enveloppes)
   return c.json({ horodatage: await horodatageServeur() })
 })
 

@@ -111,7 +111,11 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       setConfiguree(typeof selStocke === 'string')
       if (typeof selStocke === 'string') setSel(depuisBase64(selStocke))
       if (typeof jetonStocke === 'string') setJeton(jetonStocke)
-      if (cleStockee) setCles({ chiffrement: cleStockee, motDePasseAuth: '' })
+      // Reprise sans la phrase : la clé suffit à déchiffrer, et le jeton déjà
+      // obtenu suffit à parler au serveur. Ni le secret d'authentification ni
+      // l'identifiant n'ont à être conservés — les redériver demanderait la
+      // phrase, et les écrire les mettrait au repos sur l'appareil pour rien.
+      if (cleStockee) setCles({ chiffrement: cleStockee, motDePasseAuth: '', identifiant: '' })
       setDerniere(horodatage)
     })()
     return () => {
@@ -163,11 +167,14 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const echangerJeton = useCallback(async (chemin: string, motDePasseAuth: string) => {
+  const echangerJeton = useCallback(async (chemin: string, cles: Cles) => {
     const reponse = await fetch(chemin, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ motDePasseAuth }),
+      // L'identifiant dit **quel** compte, le secret prouve que c'est le sien.
+      // Le serveur en héberge plusieurs et ne peut pas rehacher le secret contre
+      // chacun d'eux pour trouver le bon (§6.1).
+      body: JSON.stringify({ identifiant: cles.identifiant, motDePasseAuth: cles.motDePasseAuth }),
     }).catch(() => null)
 
     if (!reponse) {
@@ -189,7 +196,7 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     async (phrase: string, chemin: string, garder: boolean) => {
       const selDerive = await selDepuisPhrase(phrase)
       const nouvelles = await derivierCles(phrase, selDerive)
-      const jetonNeuf = await echangerJeton(chemin, nouvelles.motDePasseAuth)
+      const jetonNeuf = await echangerJeton(chemin, nouvelles)
 
       await bd.reglages.put({ cle: CLE_SEL, valeur: versBase64(selDerive) })
       await bd.reglages.put({ cle: CLE_JETON, valeur: jetonNeuf })

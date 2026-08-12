@@ -5,11 +5,13 @@
  * réseau est chiffré ici, en AES-GCM, avec une clé dérivée d'une phrase secrète
  * qui, elle, ne quitte jamais l'appareil.
  *
- * **Une seule phrase, deux clés dérivées.** Le serveur a besoin d'un secret pour
- * authentifier, mais la phrase ne doit pas lui parvenir. On dérive donc un
- * secret maître par PBKDF2, puis deux clés distinctes par HKDF : l'une chiffre,
- * l'autre authentifie. Le serveur ne reçoit que la seconde, dont on ne peut pas
- * remonter à la première ni à la phrase.
+ * **Une seule phrase, trois valeurs dérivées.** Le serveur a besoin d'un secret
+ * pour authentifier, mais la phrase ne doit pas lui parvenir. On dérive donc un
+ * secret maître par PBKDF2, puis trois valeurs distinctes par HKDF : une clé qui
+ * chiffre et ne sort jamais, un secret qui authentifie, et un identifiant qui
+ * désigne le compte parmi ceux du serveur. Ce dernier n'ouvre rien par lui-même :
+ * il dit seulement à qui parler. Aucun des trois ne permet de remonter à la
+ * phrase, ni de retrouver les deux autres.
  *
  * **Phrase oubliée : les données sont irrécupérables.** Il n'existe aucune
  * récupération, par construction — c'est le prix du serveur aveugle. L'interface
@@ -26,12 +28,27 @@ const LONGUEUR_IV = 12
 // rendrait illisible chaque note déjà chiffrée et invaliderait le compte.
 const INFO_CHIFFREMENT = 'cahier:chiffrement:v1'
 const INFO_AUTHENTIFICATION = 'cahier:authentification:v1'
+const INFO_IDENTIFIANT = 'cahier:identifiant:v1'
 
 export type Cles = {
   /** Ne quitte jamais l'appareil. */
   chiffrement: CryptoKey
   /** Seul secret transmis au serveur. Ne permet pas de remonter à la phrase. */
   motDePasseAuth: string
+  /**
+   * Désigne le compte sur le serveur — plusieurs cohabitent, chacun avec sa
+   * phrase (§6.1).
+   *
+   * Il faut bien que le serveur sache **de quel compte** il s'agit avant de
+   * pouvoir vérifier quoi que ce soit : rehacher le secret d'authentification
+   * contre chaque compte de la base coûterait deux cent mille itérations par
+   * ligne. Cet identifiant sert donc de clé de recherche, et rien d'autre.
+   *
+   * Le connaître ne donne aucun accès : c'est le secret d'authentification, dont
+   * il est indépendant, qui ouvre la session. Ni l'un ni l'autre ne permet de
+   * remonter à la phrase.
+   */
+  identifiant: string
 }
 
 export type Enveloppe = {
@@ -135,7 +152,22 @@ export async function derivierClesDirectement(phrase: string, sel: Uint8Array): 
     256,
   )
 
-  return { chiffrement, motDePasseAuth: versHexa(new Uint8Array(auth)) }
+  const identifiant = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: sel as BufferSource,
+      info: encodeur.encode(INFO_IDENTIFIANT),
+    },
+    materielHkdf,
+    256,
+  )
+
+  return {
+    chiffrement,
+    motDePasseAuth: versHexa(new Uint8Array(auth)),
+    identifiant: versHexa(new Uint8Array(identifiant)),
+  }
 }
 
 /**
@@ -187,7 +219,17 @@ export async function clesDepuisMaitre(maitre: ArrayBuffer, sel: Uint8Array): Pr
     256,
   )
 
-  return { chiffrement, motDePasseAuth: versHexa(new Uint8Array(auth)) }
+  const identifiant = await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: sel as BufferSource, info: encodeur.encode(INFO_IDENTIFIANT) },
+    materielHkdf,
+    256,
+  )
+
+  return {
+    chiffrement,
+    motDePasseAuth: versHexa(new Uint8Array(auth)),
+    identifiant: versHexa(new Uint8Array(identifiant)),
+  }
 }
 
 /** Chiffre un objet métier. Un IV neuf à chaque fois : ne jamais le réutiliser. */

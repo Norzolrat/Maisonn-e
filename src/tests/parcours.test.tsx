@@ -928,7 +928,7 @@ describe('horodatage des notes', () => {
 describe('phrase secrète et synchronisation (§6.1)', () => {
   /** Routeur minimal : les routes touchées par la mise en ligne d'un compte. */
   function serveurFactice() {
-    return vi.fn((entree: RequestInfo | URL) => {
+    return vi.fn((entree: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(entree)
       if (url.startsWith('/api/compte') || url.startsWith('/api/session')) {
         return Promise.resolve(new Response(JSON.stringify({ jeton: 'jeton-de-test' }), { status: 200 }))
@@ -996,6 +996,25 @@ describe('phrase secrète et synchronisation (§6.1)', () => {
       { timeout: 15000 },
     )
     expect(reseau.mock.calls.some(([url]) => String(url) === '/api/session')).toBe(true)
+  })
+
+  it('annonce au serveur de quel compte il s’agit', async () => {
+    const reseau = serveurFactice()
+    vi.stubGlobal('fetch', reseau)
+    await ouvrirLesReglages()
+    fireEvent.click(screen.getByRole('button', { name: 'Mettre mes notes en ligne' }))
+    await screen.findByLabelText(/Phrase secrète :/, {}, { timeout: 15000 })
+
+    // Le serveur héberge plusieurs comptes : sans identifiant il devrait
+    // rehacher le secret contre chacun d'eux pour trouver le bon (§6.1).
+    const creation = reseau.mock.calls.find(([url]) => String(url) === '/api/compte')
+    const corps = JSON.parse(String((creation?.[1] as RequestInit | undefined)?.body ?? '{}'))
+    expect(corps.identifiant).toMatch(/^[0-9a-f]{64}$/)
+    expect(corps.motDePasseAuth).toMatch(/^[0-9a-f]{64}$/)
+    // Deux valeurs distinctes : connaître celle qui circule pour désigner le
+    // compte ne doit rien apprendre de celle qui l'ouvre.
+    expect(corps.identifiant).not.toBe(corps.motDePasseAuth)
+    vi.unstubAllGlobals()
   })
 
   it('refuse d’essayer quand il manque un mot', async () => {

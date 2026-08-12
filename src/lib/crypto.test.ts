@@ -142,3 +142,30 @@ describe('selDepuisPhrase', () => {
     expect(second.motDePasseAuth).toBe(premier.motDePasseAuth)
   })
 })
+
+describe('identifiant de compte', () => {
+  const phrase = 'galet brume cerise falaise tambour voisin merle'
+
+  it('est le même partout pour une phrase donnée', async () => {
+    // C'est lui qui dit au serveur de quel compte il s'agit : deux appareils
+    // portant la même phrase doivent tomber sur le même.
+    const ici = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    const ailleurs = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    expect(ici.identifiant).toBe(ailleurs.identifiant)
+    expect(ici.identifiant).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('sépare deux phrases, donc deux comptes', async () => {
+    const autre = 'galet brume cerise falaise tambour voisin renard'
+    const a = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    const b = await derivierClesDirectement(autre, await selDepuisPhrase(autre))
+    expect(a.identifiant).not.toBe(b.identifiant)
+  })
+
+  it('ne se confond avec aucune des deux autres valeurs dérivées', async () => {
+    // Séparateurs de domaine distincts : connaître l'identifiant, qui circule en
+    // clair, ne doit rien apprendre du secret qui ouvre la session.
+    const cles = await derivierClesDirectement(phrase, await selDepuisPhrase(phrase))
+    expect(cles.identifiant).not.toBe(cles.motDePasseAuth)
+  })
+})
