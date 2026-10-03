@@ -69,7 +69,7 @@ services:
 
   api:
     profiles: ["backend"]
-    image: denoland/deno:alpine
+    image: denoland/deno:alpine-2.4.1
     # Indispensable ici plus qu'ailleurs : `preparerSchema()` s'exécute au
     # chargement du module et sort du processus si la base ne répond pas encore.
     # `depends_on` couvre le premier démarrage, pas un redémarrage de la machine
