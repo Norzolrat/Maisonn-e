@@ -200,11 +200,26 @@ discussion :
 - le générateur de phrase secrète : la liste fait bien 512 mots distincts, le tirage couvre
   toute la liste, et la saisie tolère casse, accents et espaces en trop ;
 - la résolution de conflit de synchronisation, pierres tombales comprises ;
+- la reprise de session quand le serveur ne reconnaît plus le jeton, et le fait
+  qu'elle **ne boucle pas** — le serveur émet un jeton neuf à chaque appel, donc
+  une reprise non bornée le martèlerait indéfiniment ;
 - les fonctions de date (calcul d'âge, bornes de période).
 
 ```bash
 docker compose exec web npm run test
 ```
+
+Le service `api` a ses propres tests, en Deno. Ils portent sur ce que le client
+ne peut pas voir : la pagination du curseur de synchronisation et le cloisonnement
+des comptes.
+
+```bash
+docker compose --profile backend run --rm api deno test --allow-net --allow-env
+```
+
+Ils travaillent sur une base **créée et détruite à chaque exécution**, jamais sur
+celle en service : un test qui laisserait un compte à moitié écrit dans la vraie
+base coûterait plus cher que le défaut qu'il cherche.
 
 ---
 

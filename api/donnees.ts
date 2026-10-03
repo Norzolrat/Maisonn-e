@@ -78,6 +78,23 @@ export async function preparerSchema(): Promise<void> {
     on enregistrement (compte_id, id)
   `
   await sql`create index if not exists jeton_compte on jeton (compte_id)`
+
+  // ── Séparation des deux horloges ──────────────────────────────────────────
+  // `modifie_le` vient de l'appareil qui a écrit et sert à trancher les
+  // conflits ; `recu_le` vient du serveur et sert à paginer. Les confondre
+  // perdait des notes : un appareil qui écrit hors ligne le matin et pousse le
+  // soir porte une date antérieure au curseur des autres, qui ne redescend
+  // jamais — sa note leur restait invisible pour toujours.
+  //
+  // Les lignes déjà en base prennent `now()` : chaque appareil retire donc tout
+  // une fois après la mise à jour. C'est voulu — c'est ce qui rattrape ce que
+  // les curseurs avaient déjà sauté.
+  await sql`
+    alter table enregistrement add column if not exists recu_le timestamptz not null default now()
+  `
+  await sql`
+    create index if not exists enregistrement_compte_recu on enregistrement (compte_id, recu_le)
+  `
 }
 
 // ── Authentification ────────────────────────────────────────────────────────
@@ -95,7 +112,9 @@ async function hacher(secret: string, sel: Uint8Array): Promise<string> {
     ['deriveBits'],
   )
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: sel, iterations: ITERATIONS_SERVEUR, hash: 'SHA-256' },
+    // `as BufferSource` comme dans `src/lib/crypto.ts` : le type de `Uint8Array`
+    // laisse passer un `SharedArrayBuffer`, que la Web Crypto n'accepte pas.
+    { name: 'PBKDF2', salt: sel as BufferSource, iterations: ITERATIONS_SERVEUR, hash: 'SHA-256' },
     materiel,
     256,
   )
@@ -159,13 +178,32 @@ export async function verifierCompte(
   return await adopterLeCompteHerite(identifiant, motDePasseAuth)
 }
 
+/**
+ * L'adoption proprement dite, et son garde-fou.
+ *
+ * Elle réclame les enregistrements et jetons restés sans compte. Ces lignes-là
+ * ne portent aucun lien vers `compte.id` — c'est précisément l'information que
+ * la migration n'avait pas — donc rien ne permet de dire lesquelles appartenaient
+ * à quel compte hérité. Tant qu'il n'y en a qu'un, la question ne se pose pas et
+ * la réponse est certaine.
+ *
+ * S'il y en avait plusieurs, on refuse plutôt que de deviner : donner à l'un les
+ * données d'un autre serait pire que ne rien adopter du tout, et irréversible.
+ */
 async function adopterLeCompteHerite(
   identifiant: string,
   motDePasseAuth: string,
 ): Promise<boolean> {
   const lignes = await sql<{ id: number; hachage: string; sel: string }[]>`
-    select id, hachage, sel from compte where identifiant is null order by id limit 1
+    select id, hachage, sel from compte where identifiant is null order by id
   `
+  if (lignes.length > 1) {
+    console.error(
+      `Adoption refusée : ${lignes.length} comptes sans identifiant, impossible de savoir à qui sont les orphelins.`,
+    )
+    return false
+  }
+
   const herite = lignes[0]
   if (!herite) return false
 
@@ -214,17 +252,31 @@ export type Enveloppe = {
   iv: string
 }
 
+/**
+ * Ce que le compte a reçu depuis un curseur, ou tout s'il n'y en a pas.
+ *
+ * La borne porte sur `recu_le`, l'horloge du serveur, et **jamais** sur
+ * `modifie_le`, celle de l'appareil qui a écrit : deux appareils n'ont pas la
+ * même heure, et une note poussée en retard porte une date déjà dépassée par le
+ * curseur des autres.
+ *
+ * La marge de cinq secondes couvre une transaction ouverte avant l'émission du
+ * curseur et validée après : sans elle, sa ligne serait sautée définitivement.
+ * Les quelques doublons qu'elle produit ne coûtent rien — le client écarte déjà
+ * tout ce qui n'est pas plus récent que ce qu'il a.
+ */
 export async function depuis(compteId: string, horodatage: string | null): Promise<Enveloppe[]> {
   const lignes = horodatage
     ? await sql`
         select id, type, modifie_le, supprime_le, ciphertext, iv
         from enregistrement
-        where compte_id = ${compteId} and modifie_le > ${horodatage}
-        order by modifie_le
+        where compte_id = ${compteId}
+          and recu_le > ${horodatage}::timestamptz - interval '5 seconds'
+        order by recu_le
       `
     : await sql`
         select id, type, modifie_le, supprime_le, ciphertext, iv
-        from enregistrement where compte_id = ${compteId} order by modifie_le
+        from enregistrement where compte_id = ${compteId} order by recu_le
       `
 
   return lignes.map((l) => ({
@@ -250,14 +302,19 @@ export async function enregistrer(
   await sql.begin(async (tx) => {
     for (const e of enveloppes) {
       await tx`
-        insert into enregistrement (compte_id, id, type, modifie_le, supprime_le, ciphertext, iv)
-        values (${compteId}, ${e.id}, ${e.type}, ${e.modifieLe}, ${e.supprimeLe}, ${e.ciphertext}, ${e.iv})
+        insert into enregistrement
+          (compte_id, id, type, modifie_le, supprime_le, ciphertext, iv, recu_le)
+        values (
+          ${compteId}, ${e.id}, ${e.type}, ${e.modifieLe}, ${e.supprimeLe},
+          ${e.ciphertext}, ${e.iv}, now()
+        )
         on conflict (compte_id, id) do update set
           type = excluded.type,
           modifie_le = excluded.modifie_le,
           supprime_le = excluded.supprime_le,
           ciphertext = excluded.ciphertext,
-          iv = excluded.iv
+          iv = excluded.iv,
+          recu_le = now()
         where enregistrement.modifie_le < excluded.modifie_le
       `
     }

@@ -104,6 +104,47 @@ export async function appliquerDistant(
   })
 }
 
+/**
+ * Remet tout le contenu local en file d'envoi.
+ *
+ * À appeler en rejoignant ou en créant un compte, jamais en déverrouillant :
+ * après une première synchronisation, toutes les traces sont à `aEnvoyer = 0`,
+ * et rien ne les remet à 1. Un appareil qui changeait de compte gardait donc ses
+ * notes pour lui — `enAttenteDEnvoi()` ne rendait rien et le nouveau compte
+ * restait vide, sans que rien ne le signale.
+ *
+ * Les `modifieLe` existants sont **conservés**. Les remplacer par l'heure
+ * courante ferait gagner du local contre du serveur plus récent au moment de
+ * trancher, ce qui écraserait des notes à jour par des anciennes.
+ */
+export async function remettreToutAEnvoyer(): Promise<void> {
+  await bd.transaction('rw', bd.enfants, bd.notes, bd.suivi, async () => {
+    for (const trace of await bd.suivi.toArray()) {
+      if (trace.aEnvoyer !== 1) await bd.suivi.put({ ...trace, aEnvoyer: 1 })
+    }
+
+    // Filet : une ligne sans trace ne serait jamais poussée. Toute écriture passe
+    // par ce module et en crée une, donc le cas ne devrait pas exister — mais s'il
+    // existe, l'oublier ici perdrait la note en silence.
+    const maintenant = new Date().toISOString()
+    for (const table of ['enfants', 'notes'] as const) {
+      const cible = table === 'enfants' ? bd.enfants : bd.notes
+      for (const ligne of await cible.toArray()) {
+        const cle = `${table}:${ligne.id}`
+        if (await bd.suivi.get(cle)) continue
+        await bd.suivi.put({
+          cle,
+          table,
+          id: ligne.id,
+          modifieLe: maintenant,
+          supprimeLe: null,
+          aEnvoyer: 1,
+        })
+      }
+    }
+  })
+}
+
 /** Marque comme envoyé, sans toucher à la date de modification. */
 export async function marquerEnvoye(cles: readonly string[]): Promise<void> {
   if (cles.length === 0) return

@@ -9,12 +9,13 @@ import {
   type ReactNode,
 } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { nombreEnAttente } from '../db/depot'
+import { nombreEnAttente, remettreToutAEnvoyer } from '../db/depot'
 import { bd } from '../db/schema'
 import { derivierCles, depuisBase64, selDepuisPhrase, versBase64, type Cles } from '../lib/crypto'
 import { genererPhrase, normaliserPhrase } from '../lib/phraseSecrete'
 import {
   derniereSynchro,
+  ErreurAuthentification,
   ErreurSynchronisation,
   oublierHorodatage,
   synchroniser,
@@ -35,6 +36,17 @@ import {
 const CLE_SEL = 'sync:sel'
 const CLE_JETON = 'sync:jeton'
 const CLE_MEMOIRE = 'sync:cle'
+/**
+ * Identifiant de compte et secret dérivé, gardés au même titre que la clé de
+ * chiffrement et sous la même condition : « rester connectée sur cet appareil ».
+ *
+ * Ils n'y étaient pas, et l'appareil ne savait donc pas redemander un jeton :
+ * le sien invalidé, la synchronisation s'arrêtait définitivement. Ce sont les
+ * deux seules valeurs qui permettent de rouvrir une session, et aucune ne
+ * permet de remonter à la phrase — qui, elle, n'est jamais écrite nulle part.
+ */
+const CLE_IDENTIFIANT = 'sync:identifiant'
+const CLE_SECRET = 'sync:secret'
 const INTERVALLE_MS = 60_000
 
 export type EtatSynchro = {
@@ -97,6 +109,15 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
   const enAttente = useLiveQuery(() => nombreEnAttente(), [], 0)
   const [erreur, setErreur] = useState<string | null>(null)
   const enVol = useRef(false)
+  /**
+   * Une seule reprise de session tant qu'aucune passe n'a abouti.
+   *
+   * Sans ce garde, la boucle est réelle : obtenir un jeton change l'état, ce qui
+   * relance l'effet de synchronisation, qui rebute sur le même 401 et redemande
+   * un jeton — et le serveur en émet un différent à chaque fois, donc l'état
+   * change à chaque tour. Rien ne l'arrêterait.
+   */
+  const repriseTentee = useRef(false)
 
   // Reprise au démarrage : sel, jeton, et la clé si elle a été mémorisée.
   useEffect(() => {
@@ -105,65 +126,29 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       const selStocke = await lireReglage<string>(CLE_SEL)
       const jetonStocke = await lireReglage<string>(CLE_JETON)
       const cleStockee = await lireReglage<CryptoKey>(CLE_MEMOIRE)
+      const identifiantStocke = await lireReglage<string>(CLE_IDENTIFIANT)
+      const secretStocke = await lireReglage<string>(CLE_SECRET)
       const horodatage = await derniereSynchro()
       if (annule) return
 
       setConfiguree(typeof selStocke === 'string')
       if (typeof selStocke === 'string') setSel(depuisBase64(selStocke))
       if (typeof jetonStocke === 'string') setJeton(jetonStocke)
-      // Reprise sans la phrase : la clé suffit à déchiffrer, et le jeton déjà
-      // obtenu suffit à parler au serveur. Ni le secret d'authentification ni
-      // l'identifiant n'ont à être conservés — les redériver demanderait la
-      // phrase, et les écrire les mettrait au repos sur l'appareil pour rien.
-      if (cleStockee) setCles({ chiffrement: cleStockee, motDePasseAuth: '', identifiant: '' })
+      // Reprise sans la phrase : la clé suffit à déchiffrer. L'identifiant et le
+      // secret l'accompagnent pour pouvoir redemander un jeton quand celui-ci
+      // n'est plus reconnu — sans eux, l'appareil restait bloqué sur un 401 sans
+      // aucun moyen d'en sortir tout seul.
+      if (cleStockee) {
+        setCles({
+          chiffrement: cleStockee,
+          motDePasseAuth: typeof secretStocke === 'string' ? secretStocke : '',
+          identifiant: typeof identifiantStocke === 'string' ? identifiantStocke : '',
+        })
+      }
       setDerniere(horodatage)
     })()
     return () => {
       annule = true
-    }
-  }, [])
-
-  const synchroniserMaintenant = useCallback(async () => {
-    if (!cles || !jeton || enVol.current) return
-    enVol.current = true
-    setEnCours(true)
-    setErreur(null)
-    try {
-      const resultat = await synchroniser(cles.chiffrement, jeton)
-      setDerniere(resultat.horodatage)
-    } catch (e) {
-      setErreur(
-        e instanceof ErreurSynchronisation
-          ? e.message
-          : 'Synchronisation impossible, vos notes sont enregistrées sur cet appareil.',
-      )
-    } finally {
-      enVol.current = false
-      setEnCours(false)
-    }
-  }, [cles, jeton])
-
-  // À l'ouverture, puis toutes les 60 secondes si en ligne (§6.1).
-  useEffect(() => {
-    if (!cles || !jeton) return
-    void synchroniserMaintenant()
-    const tic = setInterval(() => {
-      if (navigator.onLine !== false) void synchroniserMaintenant()
-    }, INTERVALLE_MS)
-    return () => clearInterval(tic)
-  }, [cles, jeton, synchroniserMaintenant])
-
-  const memoriser = useCallback(async (nouvelles: Cles, garder: boolean) => {
-    if (garder) {
-      try {
-        // IndexedDB sait stocker une CryptoKey non extractible : la clé reste
-        // inutilisable ailleurs, mais l'appareil n'a plus à redemander la phrase.
-        await bd.reglages.put({ cle: CLE_MEMOIRE, valeur: nouvelles.chiffrement })
-      } catch {
-        // Navigateur qui refuse de sérialiser une clé : on continue en mémoire.
-      }
-    } else {
-      await bd.reglages.delete(CLE_MEMOIRE)
     }
   }, [])
 
@@ -187,13 +172,82 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
     return corps.jeton
   }, [])
 
+  const synchroniserMaintenant = useCallback(async () => {
+    if (!cles || !jeton || enVol.current) return
+    enVol.current = true
+    setEnCours(true)
+    setErreur(null)
+    try {
+      let resultat
+      try {
+        resultat = await synchroniser(cles.chiffrement, jeton)
+      } catch (e) {
+        // Jeton plus reconnu. S'il reste de quoi en redemander un, on le fait et
+        // on rejoue **une seule fois** : boucler ici enverrait l'appareil
+        // marteler le serveur toutes les minutes sans jamais aboutir.
+        if (!(e instanceof ErreurAuthentification) || cles.identifiant === '') throw e
+        if (repriseTentee.current) throw e
+        repriseTentee.current = true
+
+        const jetonNeuf = await echangerJeton('/api/session', cles)
+        await bd.reglages.put({ cle: CLE_JETON, valeur: jetonNeuf })
+        setJeton(jetonNeuf)
+        resultat = await synchroniser(cles.chiffrement, jetonNeuf)
+      }
+      // La passe a abouti : une prochaine reprise redevient légitime.
+      repriseTentee.current = false
+      setDerniere(resultat.horodatage)
+    } catch (e) {
+      setErreur(
+        e instanceof ErreurAuthentification
+          ? 'Session expirée. Entrez votre phrase secrète pour reprendre la synchronisation.'
+          : e instanceof ErreurSynchronisation
+            ? e.message
+            : 'Synchronisation impossible, vos notes sont enregistrées sur cet appareil.',
+      )
+    } finally {
+      enVol.current = false
+      setEnCours(false)
+    }
+  }, [cles, jeton, echangerJeton])
+
+  // À l'ouverture, puis toutes les 60 secondes si en ligne (§6.1).
+  useEffect(() => {
+    if (!cles || !jeton) return
+    void synchroniserMaintenant()
+    const tic = setInterval(() => {
+      if (navigator.onLine !== false) void synchroniserMaintenant()
+    }, INTERVALLE_MS)
+    return () => clearInterval(tic)
+  }, [cles, jeton, synchroniserMaintenant])
+
+  const memoriser = useCallback(async (nouvelles: Cles, garder: boolean) => {
+    if (garder) {
+      try {
+        // IndexedDB sait stocker une CryptoKey non extractible : la clé reste
+        // inutilisable ailleurs, mais l'appareil n'a plus à redemander la phrase.
+        await bd.reglages.put({ cle: CLE_MEMOIRE, valeur: nouvelles.chiffrement })
+      } catch {
+        // Navigateur qui refuse de sérialiser une clé : on continue en mémoire.
+      }
+      // De quoi rouvrir une session sans la phrase. Ils suivent exactement le
+      // sort de la clé : cochée, tout reste ; décochée, tout part.
+      await bd.reglages.put({ cle: CLE_IDENTIFIANT, valeur: nouvelles.identifiant })
+      await bd.reglages.put({ cle: CLE_SECRET, valeur: nouvelles.motDePasseAuth })
+    } else {
+      await bd.reglages.delete(CLE_MEMOIRE)
+      await bd.reglages.delete(CLE_IDENTIFIANT)
+      await bd.reglages.delete(CLE_SECRET)
+    }
+  }, [])
+
   /**
    * Ouvre la session pour une phrase donnée, que le compte soit à créer ou déjà
    * là. Le sel se déduit de la phrase : c'est ce qui rend la reprise possible
    * sur un appareil qui ne sait rien du premier.
    */
   const ouvrirAvec = useCallback(
-    async (phrase: string, chemin: string, garder: boolean) => {
+    async (phrase: string, chemin: string, garder: boolean, reprendreLeLocal: boolean) => {
       const selDerive = await selDepuisPhrase(phrase)
       const nouvelles = await derivierCles(phrase, selDerive)
       const jetonNeuf = await echangerJeton(chemin, nouvelles)
@@ -201,6 +255,16 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       await bd.reglages.put({ cle: CLE_SEL, valeur: versBase64(selDerive) })
       await bd.reglages.put({ cle: CLE_JETON, valeur: jetonNeuf })
       await memoriser(nouvelles, garder)
+
+      // On arrive sur un compte qui ne connaît pas ce qu'il y a ici : tout le
+      // local repart en file d'envoi, et le curseur repart de l'origine pour
+      // retirer tout ce que le compte porte déjà. Un simple déverrouillage, lui,
+      // retrouve le compte qu'il vient de quitter : il n'a rien à repousser.
+      if (reprendreLeLocal) {
+        await remettreToutAEnvoyer()
+        await oublierHorodatage()
+        setDerniere(null)
+      }
 
       setSel(selDerive)
       setCles(nouvelles)
@@ -215,7 +279,7 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
       // Tirée au sort, jamais choisie : c'est ce qui garantit les 63 bits sur
       // lesquels repose le serveur aveugle du §2.
       const phrase = genererPhrase()
-      await ouvrirAvec(phrase, '/api/compte', garder)
+      await ouvrirAvec(phrase, '/api/compte', garder, true)
       return phrase
     },
     [ouvrirAvec],
@@ -223,14 +287,14 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
 
   const rejoindre = useCallback(
     async (phrase: string, garder: boolean) => {
-      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder)
+      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder, true)
     },
     [ouvrirAvec],
   )
 
   const deverrouiller = useCallback(
     async (phrase: string, garder: boolean) => {
-      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder)
+      await ouvrirAvec(normaliserPhrase(phrase), '/api/session', garder, false)
     },
     [ouvrirAvec],
   )
@@ -249,11 +313,15 @@ export function FournisseurSession({ children }: { children: ReactNode }) {
 
   const verrouiller = useCallback(async () => {
     await bd.reglages.delete(CLE_MEMOIRE)
+    await bd.reglages.delete(CLE_IDENTIFIANT)
+    await bd.reglages.delete(CLE_SECRET)
     setCles(null)
   }, [])
 
   const oublierSurCetAppareil = useCallback(async () => {
     await bd.reglages.delete(CLE_MEMOIRE)
+    await bd.reglages.delete(CLE_IDENTIFIANT)
+    await bd.reglages.delete(CLE_SECRET)
     await bd.reglages.delete(CLE_JETON)
     await bd.reglages.delete(CLE_SEL)
     await oublierHorodatage()

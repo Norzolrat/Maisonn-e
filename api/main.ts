@@ -44,16 +44,55 @@ import {
  *
  * L'URL n'est pas un secret et vaut comme valeur par défaut ; la clé, elle,
  * n'existe que dans l'environnement de ce service. Le modèle est configurable
- * sans toucher au code : la passerelle expose aussi bien des alias `auto/*`
- * que des modèles nommés, et le suffixe d'effort (`-low` … `-xhigh`) remplace
- * l'`output_config.effort` que portait l'appel direct.
+ * sans toucher au code : `GET /v1/models` liste ce que la passerelle expose à
+ * la clé.
  */
 const OMNIROUTE_URL = (Deno.env.get('OMNIROUTE_URL') || 'https://ia.sa-info.fr').replace(/\/+$/, '')
-const MODELE = Deno.env.get('OMNIROUTE_MODELE') || 'claude/claude-sonnet-5-high'
+const MODELE = Deno.env.get('OMNIROUTE_MODELE') || 'ollama/qwen3.8:latest'
 
-/** Un rapport de trimestre demande une quinzaine de secondes ; la marge couvre
- *  une passerelle lente ou un modèle qui réfléchit longuement. */
+/**
+ * Budget de réflexion.
+ *
+ * Il part dans le corps de la requête, jamais en suffixe du nom du modèle. Les
+ * modèles `claude/*` acceptaient `-low` … `-xhigh` accolé à leur nom ; les
+ * `chatgpt-web/*` non — la passerelle compare le nom suffixé à la liste
+ * autorisée pour la clé, n'y trouve rien, et répond 403 « Model … is not allowed
+ * for this API key ». Constaté, pas supposé.
+ *
+ * Tous les modèles n'en acceptent pas, et `GET /v1/models` ne permet pas d'en
+ * décider : `qwen3.8` n'annonce aucun `effort_tiers` et raisonne très bien,
+ * `mistral:7b` n'en annonce pas non plus et refuse en 400. La seule information
+ * fiable est la réponse de la passerelle — d'où le repli plus bas.
+ *
+ * `medium` et non `high` : sur un rapport de trimestre, `high` fait réfléchir
+ * `qwen3.8` au-delà de deux minutes et la passerelle est coupée en amont par un
+ * 524 Cloudflare — le rapport n'arrive jamais. Mesuré : 46 s en `medium`, plus
+ * de 120 s en `high`. La limite n'est pas la nôtre et ne se relève pas d'ici.
+ *
+ * Vide, l'effort n'est pas envoyé du tout.
+ */
+const EFFORT = Deno.env.get('OMNIROUTE_EFFORT') ?? 'medium'
+
+/**
+ * Notre propre délai d'abandon. Un rapport de trimestre demande une cinquantaine
+ * de secondes sur le modèle par défaut ; la marge couvre une passerelle lente.
+ *
+ * Volontairement plus long que celui de l'infrastructure devant la passerelle,
+ * qui coupe autour de deux minutes en 524 : mieux vaut recevoir son statut et
+ * pouvoir l'expliquer que d'abandonner en premier sans savoir pourquoi.
+ */
 const DELAI_GENERATION_MS = 180_000
+
+/**
+ * Plafond de sortie.
+ *
+ * Large à dessein. Un rapport de trimestre tient en quelques milliers de jetons,
+ * mais sur un modèle à raisonnement le budget couvre aussi la réflexion, qui se
+ * déduit du même compteur. Trop bas, le brouillon s'arrêterait au milieu d'une
+ * rubrique sans que le modèle ait mal travaillé. Ce n'est qu'un plafond, pas
+ * une dépense.
+ */
+const JETONS_MAX = 32_000
 
 function estCategorie(valeur: unknown): valeur is Categorie {
   return typeof valeur === 'string' && (CATEGORIES as readonly string[]).includes(valeur)
@@ -126,6 +165,31 @@ function extraireContenu(brut: string): { contenu: string; tronque: boolean } | 
   }
   const contenu = typeof choix?.message?.content === 'string' ? choix.message.content.trim() : ''
   return { contenu, tronque: choix?.finish_reason === 'length' }
+}
+
+/**
+ * Un appel à la passerelle. Isolé pour pouvoir être rejoué sans effort quand le
+ * modèle configuré n'en veut pas — voir `EFFORT`.
+ */
+function demander(cle: string, demande: DemandeRapport, effort: string): Promise<Response> {
+  return fetch(`${OMNIROUTE_URL}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${cle}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: MODELE,
+      stream: false,
+      max_tokens: JETONS_MAX,
+      ...(effort === '' ? {} : { reasoning_effort: effort }),
+      messages: [
+        { role: 'system', content: CONSIGNE },
+        { role: 'user', content: composerMessage(demande) },
+      ],
+    }),
+    signal: AbortSignal.timeout(DELAI_GENERATION_MS),
+  })
 }
 
 const app = new Hono()
@@ -348,23 +412,16 @@ app.post('/api/rapport', async (c) => {
   }
 
   try {
-    const reponse = await fetch(`${OMNIROUTE_URL}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${cle}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: MODELE,
-        stream: false,
-        max_tokens: 16000,
-        messages: [
-          { role: 'system', content: CONSIGNE },
-          { role: 'user', content: composerMessage(demande) },
-        ],
-      }),
-      signal: AbortSignal.timeout(DELAI_GENERATION_MS),
-    })
+    let reponse = await demander(cle, demande, EFFORT)
+
+    // Un effort mal apparié au modèle fait échouer la génération entière, sur un
+    // 400 que rien ne laissait prévoir. Plutôt que de rendre cette erreur à une
+    // assistante familiale qui n'a pas à connaître la notion, on rejoue sans
+    // effort : le rapport sort, simplement sans réflexion étendue.
+    if (reponse.status === 400 && EFFORT !== '') {
+      console.error("Effort refusé par le modèle : nouvelle tentative sans réflexion étendue")
+      reponse = await demander(cle, demande, '')
+    }
 
     const brut = await reponse.text()
 
@@ -372,12 +429,20 @@ app.post('/api/rapport', async (c) => {
       // Le corps d'erreur de la passerelle peut citer la requête : on ne
       // journalise que le statut (§2.1).
       console.error('Échec de génération : passerelle', reponse.status)
+
+      // 504 et 524 : c'est l'infrastructure devant la passerelle qui a coupé,
+      // pas nous — notre propre délai est plus long. Le motif est le même que
+      // celui d'un TimeoutError, et la conduite à tenir aussi.
+      const tropLong = reponse.status === 504 || reponse.status === 524
+
       return c.json(
         {
           erreur:
             reponse.status === 401 || reponse.status === 403
               ? "La clé d'API est refusée par la passerelle."
-              : "La génération a échoué. Vos notes sont intactes sur l'appareil.",
+              : tropLong
+                ? "La génération a dépassé le délai d'attente. Réessayez sur une période plus courte."
+                : "La génération a échoué. Vos notes sont intactes sur l'appareil.",
         },
         502,
       )

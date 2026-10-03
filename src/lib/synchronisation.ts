@@ -35,6 +35,18 @@ export type Resultat = {
 
 export class ErreurSynchronisation extends Error {}
 
+/**
+ * Le serveur ne reconnaît plus le jeton.
+ *
+ * Distincte parce qu'elle appelle une conduite différente de toutes les autres :
+ * il ne s'agit pas de réessayer plus tard, mais d'aller rechercher un jeton. Un
+ * jeton ne périme pas de lui-même — mais il disparaît quand un autre appareil se
+ * déconnecte, et il ne désignait aucun compte pour les appareils d'avant le
+ * passage au multi-compte. Sans ce cas à part, ces appareils restaient muets
+ * pour toujours sur un « Non autorisé. » que personne ne pouvait interpréter.
+ */
+export class ErreurAuthentification extends ErreurSynchronisation {}
+
 function entetes(jeton: string): HeadersInit {
   return { authorization: `Bearer ${jeton}`, 'content-type': 'application/json' }
 }
@@ -43,11 +55,12 @@ async function lire(reponse: Response): Promise<unknown> {
   const corps = await reponse.json().catch(() => null)
   if (!reponse.ok) {
     const message = (corps as { erreur?: unknown } | null)?.erreur
-    throw new ErreurSynchronisation(
+    const texte =
       typeof message === 'string'
         ? message
-        : 'Synchronisation impossible, vos notes sont enregistrées sur cet appareil.',
-    )
+        : 'Synchronisation impossible, vos notes sont enregistrées sur cet appareil.'
+    if (reponse.status === 401) throw new ErreurAuthentification(texte)
+    throw new ErreurSynchronisation(texte)
   }
   return corps
 }
